@@ -1,0 +1,31 @@
+# Calor
+
+A personal calorie and macro tracker for foods sold in Czechia. It is a web app that runs entirely on the phone and works offline.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm test` | Unit tests |
+| `npm run typecheck` | TypeScript check |
+| `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
+| `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
+| `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
+
+The two data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
+
+## Food data
+
+Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The row format is in `src/foods/food-file.ts`.
+
+**`foods.json`**: packaged products tagged as sold in Czechia, by barcode. The cleaning rules are in `scripts/clean-foods.ts`. Two are worth knowing:
+
+- A calorie value that is clearly kilojoules is converted. This needs all three macros to agree, and no kJ value from the label that contradicts it.
+- `energy_100g` in the export is calculated from kcal when only kcal was entered, so it can't be used to check kcal.
+
+**`staples.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. The `id` values end up in saved log entries, so never change or reuse one.
+
+## Data licences
+
+- Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` is available under the same licence.
+- Staples: [USDA FoodData Central](https://fdc.nal.usda.gov), SR Legacy, public domain (CC0).
