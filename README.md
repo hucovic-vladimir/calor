@@ -6,13 +6,23 @@ A personal calorie and macro tracker for foods sold in Czechia. It is a web app 
 
 | Command | What it does |
 |---|---|
+| `npm run dev` | Run the app locally with live reload |
+| `npm run build` | Production build in `dist/` |
 | `npm test` | Unit tests |
+| `npm run test:e2e` | Main flows in WebKit (iPhone size) and Chrome. First run `npx playwright install webkit chromium` |
 | `npm run typecheck` | TypeScript check |
 | `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
 | `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
 
 The two data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
+
+## Code layout
+
+- `src/screens/`, `src/components/`: the interface.
+- `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
+- `src/foods/`: the shipped food lists, search, and suggestions.
+- `src/nutrition.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, number input and output, and calendar days.
 
 ## Food data
 

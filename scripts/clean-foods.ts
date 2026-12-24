@@ -159,7 +159,7 @@ export function cleanProducts(products: RawProduct[]): CleanResult {
       row: [
         code,
         name,
-        cleanText(product.brand) || null,
+        cleanText(product.brand).replace(/\s*,\s*/g, ", ") || null,
         round1(finalKcal),
         round1OrNull(protein),
         round1OrNull(carbs),

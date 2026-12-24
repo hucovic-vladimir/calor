@@ -1,0 +1,421 @@
+/* Mustard is only ever a fill behind dark text: as text it would be too faint on white. */
+:root {
+  color-scheme: light dark;
+  --page: #f3f4f6;
+  --surface: #ffffff;
+  --ink: #15181d;
+  --muted: #565d6a;
+  --line: #dcdfe5;
+  --field-line: #7d8592;
+  --accent: #f6bb17;
+  --on-accent: #1d1600;
+  --danger: #b3261e;
+  --toast: #15181d;
+  --on-toast: #ffffff;
+  --focus: #1859c9;
+  --bar-height: 4.75rem;
+  --side: 1rem;
+  font-family: system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.35;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101216;
+    --surface: #1b1e24;
+    --ink: #f0f2f5;
+    --muted: #a3abb8;
+    --line: #2d323b;
+    --field-line: #7d8592;
+    --danger: #ff9a92;
+    --toast: #f0f2f5;
+    --on-toast: #15181d;
+    --focus: #8ab4ff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+ul {
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app {
+  max-width: 34rem;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: env(safe-area-inset-top) max(var(--side), env(safe-area-inset-right))
+    calc(var(--bar-height) + env(safe-area-inset-bottom) + 1rem) max(var(--side), env(safe-area-inset-left));
+}
+
+.muted,
+.detail {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Headers */
+
+.day-header,
+.screen-header {
+  display: flex;
+  align-items: center;
+  min-height: 4rem;
+}
+
+.day-header {
+  justify-content: space-between;
+  text-align: center;
+}
+
+.screen-header {
+  gap: 0.25rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+h1 .detail {
+  display: block;
+  font-weight: 400;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-inline: -0.75rem;
+  border-radius: 50%;
+}
+
+.icon-button:active {
+  background: var(--line);
+}
+
+/* Totals */
+
+.totals {
+  padding-block: 0.5rem 1.5rem;
+}
+
+.kcal-total {
+  color: var(--muted);
+  font-size: 1.25rem;
+}
+
+.kcal-total strong {
+  color: var(--ink);
+  font-family: ui-rounded, system-ui, sans-serif;
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.nutrients {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.nutrients dt {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.nutrients dd {
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin-top: 0.75rem;
+}
+
+/* Food lists */
+
+.list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-block: 1.25rem 0.5rem;
+}
+
+h2 {
+  font-size: 1rem;
+}
+
+.food-list {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--surface);
+}
+
+.food-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.food-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.625rem 1rem;
+  text-align: start;
+}
+
+.food-row:active {
+  background: var(--line);
+}
+
+.food-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.food-text {
+  display: grid;
+  min-width: 0;
+}
+
+.food-name {
+  overflow-wrap: anywhere;
+}
+
+.food-row .food-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.food-kcal {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.food-kcal strong {
+  color: var(--ink);
+  font-size: 1.0625rem;
+}
+
+.empty {
+  padding-block: 1.5rem;
+  color: var(--muted);
+}
+
+.empty .secondary {
+  margin-top: 1rem;
+}
+
+/* Fields. Text is at least 1rem, or iPhones zoom in on focus. */
+
+.search-box {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--side));
+  padding: calc(0.25rem + env(safe-area-inset-top)) var(--side) 0.5rem;
+  margin-top: calc(-1 * env(safe-area-inset-top));
+  background: var(--page);
+}
+
+input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--field-line);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  font-size: 1.0625rem;
+  appearance: none;
+}
+
+input:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input[aria-invalid="true"] {
+  border: 2px solid var(--danger);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* The keyboard covers the lower half of the screen, so this form stays compact and near the top. */
+.amount-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.food-title {
+  padding-bottom: 0.5rem;
+}
+
+.food-title .food-name {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.amount-input {
+  font-family: ui-rounded, system-ui, sans-serif;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.amount-form .nutrients {
+  grid-auto-columns: auto;
+  justify-content: space-between;
+  margin-block: 0.25rem 0.5rem;
+}
+
+/* Buttons */
+
+.primary,
+.secondary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding-inline: 1.25rem;
+  border-radius: 0.875rem;
+  font-weight: 600;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.secondary {
+  border: 1px solid var(--field-line);
+  background: var(--surface);
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.primary:active,
+.secondary:active {
+  opacity: 0.8;
+}
+
+.bottom-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  gap: 0.75rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 0.75rem max(var(--side), env(safe-area-inset-right)) calc(0.75rem + env(safe-area-inset-bottom))
+    max(var(--side), env(safe-area-inset-left));
+  background: var(--page);
+}
+
+.bottom-bar .primary {
+  flex: 1;
+}
+
+/* Undo */
+
+.toast-area {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(var(--bar-height) + env(safe-area-inset-bottom));
+  max-width: 34rem;
+  margin-inline: auto;
+  padding-inline: var(--side);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.25rem 0.25rem 0.25rem 1rem;
+  border-radius: 0.875rem;
+  background: var(--toast);
+  color: var(--on-toast);
+  pointer-events: auto;
+}
+
+.toast button {
+  min-height: 3rem;
+  padding-inline: 1rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

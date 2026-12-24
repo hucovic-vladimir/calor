@@ -31,6 +31,10 @@ describe("cleanProducts", () => {
     expect(cleanOne({ name: null }).dropped["no name"]).toBe(1);
   });
 
+  it("puts a space after commas in brand lists", () => {
+    expect(cleanOne({ brand: "Gran Moravia,brazzale , Olma" }).rows[0]?.[2]).toBe("Gran Moravia, brazzale, Olma");
+  });
+
   it("uses kJ when kcal is missing", () => {
     const result = cleanOne({ kcal: null, kj: "1000" });
     expect(result.rows[0]?.[3]).toBe(239);

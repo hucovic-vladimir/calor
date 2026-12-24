@@ -1,6 +1,7 @@
 import { createWriteStream, renameSync } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
 
 /** Downloads to a `.part` file first, so an interrupted run never leaves a broken file behind. */
 export async function download(url: string, path: string): Promise<void> {
@@ -24,7 +25,7 @@ export async function download(url: string, path: string): Promise<void> {
   });
 
   const partial = `${path}.part`;
-  await pipeline(Readable.fromWeb(response.body), progress, createWriteStream(partial));
+  await pipeline(Readable.fromWeb(response.body as ReadableStream), progress, createWriteStream(partial));
   if (expected !== null && received !== expected) {
     throw new Error(`Download incomplete: got ${received} of ${expected} bytes`);
   }

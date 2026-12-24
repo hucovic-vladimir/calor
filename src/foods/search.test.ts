@@ -1,0 +1,110 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { Food, LogEntry } from "../types.ts";
+import type { FoodFile } from "./food-file.ts";
+import { indexFoods, normalize, searchFoods } from "./search.ts";
+import { suggestFoods, summarizeUsage } from "./usage.ts";
+
+const per100 = { kcal: 100, protein: 1, carbs: 1, fat: 1 };
+const food = (name: string, brand: string | null = null): Food => ({ ref: `off:${name}`, name, brand, per100 });
+const none = new Map<string, { lastUsed: string }>();
+const names = (foods: Food[]) => foods.map((item) => item.name);
+
+describe("searchFoods", () => {
+  const index = indexFoods([
+    food("Šunka na rohlík", "Pikok"),
+    food("Rohlík tukový", "Tesco"),
+    food("Bílý jogurt", "Olma"),
+    food("Minirohlíky"),
+    food("Kofola Original", "Kofola"),
+  ]);
+
+  it("ignores case and diacritics, in the query as well", () => {
+    expect(names(searchFoods(index, "ROHLIK tuk", none))).toEqual(["Rohlík tukový"]);
+    expect(names(searchFoods(index, "rohlík tuk", none))).toEqual(["Rohlík tukový"]);
+  });
+
+  it("matches word beginnings in any order", () => {
+    expect(names(searchFoods(index, "jog bil", none))).toEqual(["Bílý jogurt"]);
+  });
+
+  it("matches the brand, and needs every word", () => {
+    expect(names(searchFoods(index, "olma jogurt", none))).toEqual(["Bílý jogurt"]);
+    expect(searchFoods(index, "olma rohlik", none)).toEqual([]);
+  });
+
+  it("ranks name starts, then word starts, then matches elsewhere", () => {
+    expect(names(searchFoods(index, "rohlik", none))).toEqual(["Rohlík tukový", "Šunka na rohlík", "Minirohlíky"]);
+  });
+
+  it("puts foods logged before first, most recent on top", () => {
+    const used = new Map([
+      ["off:Minirohlíky", { lastUsed: "2026-12-01" }],
+      ["off:Šunka na rohlík", { lastUsed: "2026-12-02" }],
+    ]);
+    expect(names(searchFoods(index, "rohlik", used))).toEqual(["Šunka na rohlík", "Minirohlíky", "Rohlík tukový"]);
+  });
+
+  it("returns nothing for an empty query and respects the limit", () => {
+    expect(searchFoods(index, "  ", none)).toEqual([]);
+    expect(searchFoods(index, "o", none, 2)).toHaveLength(2);
+  });
+});
+
+describe("normalize", () => {
+  it("handles Czech, Polish and German letters and punctuation", () => {
+    expect(normalize("Příliš ŽLUŤOUČKÝ kůň")).toBe("prilis zlutoucky kun");
+    expect(normalize("Coca-Cola, Żółty Weiß")).toBe("coca cola zolty weiss");
+  });
+});
+
+describe("the real food lists", () => {
+  const load = (file: string) => (JSON.parse(readFileSync(`public/data/${file}`, "utf8")) as FoodFile).rows;
+  const foods = [...load("staples.json"), ...load("foods.json")].map(([id, name, brand]) => ({
+    ref: id,
+    name,
+    brand,
+    per100,
+  }));
+  const index = indexFoods(foods);
+
+  it("finds Rohlík by typing rohlik", () => {
+    expect(names(searchFoods(index, "rohlik", none)).some((name) => name.startsWith("Rohlík"))).toBe(true);
+  });
+
+  it("offers the plain staple first", () => {
+    expect(names(searchFoods(index, "banan", none))[0]).toBe("Banán");
+  });
+});
+
+describe("usage", () => {
+  const entry = (name: string, createdAt: string, amount = 100): LogEntry => ({
+    id: createdAt,
+    date: "2026-12-24",
+    createdAt,
+    updatedAt: createdAt,
+    foodRef: `off:${name}`,
+    name,
+    brand: null,
+    amount,
+    per100,
+  });
+
+  it("remembers the last amount and how often a food was logged, in any order", () => {
+    const usage = summarizeUsage([entry("A", "3", 30), entry("A", "1", 10), entry("A", "2", 20)]);
+    expect(usage.get("off:A")).toMatchObject({ count: 3, lastUsed: "3", lastAmount: 30 });
+  });
+
+  it("suggests recent foods, then frequent ones that aren't recent", () => {
+    const usage = summarizeUsage([
+      entry("Often", "1"),
+      entry("Often", "2"),
+      entry("Once", "3"),
+      entry("New", "4"),
+      entry("Newest", "5"),
+    ]);
+    const { recent, frequent } = suggestFoods(usage, 2);
+    expect(names(recent)).toEqual(["Newest", "New"]);
+    expect(names(frequent)).toEqual(["Often"]);
+  });
+});
