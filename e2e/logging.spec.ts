@@ -111,7 +111,8 @@ test("logs to another day and returns to it", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Yesterday" })).toContainText("Wed 23 December");
   await logFood(page, "rohlik", "Rohlík tukový", "40");
   await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible();
-  await page.getByRole("button", { name: "Go to today" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Today" }).click();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(page.getByTestId("total-kcal")).toHaveText("0 kcal");
 });
 

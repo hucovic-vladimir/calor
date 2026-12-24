@@ -1,14 +1,16 @@
 import { Icon } from "../components/Icon.tsx";
+import { Meter } from "../components/Meter.tsx";
+import { TabBar } from "../components/TabBar.tsx";
 import { addDays, formatDay, relativeDay } from "../dates.ts";
-import { formatKcal, formatTotalGrams } from "../numbers.ts";
-import { MACRO_LABELS, MACROS, nutrientsFor, sumNutrients } from "../nutrition.ts";
+import { formatGrams, formatKcal, formatTotalGrams } from "../numbers.ts";
+import { MACRO_LABELS, MACROS, nutrientsFor, sumNutrients, type Totals } from "../nutrition.ts";
 import { openScreen, path, replaceScreen } from "../router.ts";
 import { useDayEntries } from "../storage/index.ts";
-import type { LogEntry } from "../types.ts";
+import type { Goals, LogEntry } from "../types.ts";
 
-type Props = { day: string; today: string; onAdd: () => void };
+type Props = { day: string; today: string; goals: Goals | undefined };
 
-export function Today({ day, today, onAdd }: Props) {
+export function Today({ day, today, goals }: Props) {
   const showDay = (target: string) => replaceScreen(path("/", { day: target === today ? null : target }));
   const relative = relativeDay(day, today);
 
@@ -27,50 +29,63 @@ export function Today({ day, today, onAdd }: Props) {
         </button>
       </header>
 
-      <main>
-        {/* Keyed by day, so one day's entries never show under another date. */}
-        <DayLog key={day} day={day} />
-      </main>
+      {/* Keyed by day, so one day's entries never show under another date. */}
+      <main>{goals && <DayLog key={day} day={day} goals={goals} />}</main>
 
-      <div className="bottom-bar">
-        {day !== today && (
-          <button type="button" className="secondary" onClick={() => showDay(today)}>
-            Go to today
-          </button>
-        )}
-        <button type="button" className="primary" onClick={onAdd}>
-          <Icon name="plus" />
-          Add food
-        </button>
-      </div>
+      <TabBar current={day === today ? "today" : null} day={day === today ? null : day} />
     </>
   );
 }
 
-function DayLog({ day }: { day: string }) {
+function DayTotals({ totals, goals }: { totals: Totals; goals: Goals }) {
+  const incomplete = MACROS.some((macro) => totals[macro].missing > 0);
+  const kcal = Math.round(totals.kcal.value);
+  return (
+    <section className="totals" aria-label="Totals">
+      <p className="kcal-total" data-testid="total-kcal">
+        <strong>{formatKcal(kcal)}</strong> kcal
+      </p>
+      {goals.kcal !== null && (
+        <>
+          <Meter value={kcal} goal={goals.kcal} />
+          <p data-testid="goal-kcal">
+            {kcal <= goals.kcal
+              ? `${formatKcal(goals.kcal - kcal)} left of ${formatKcal(goals.kcal)}`
+              : `${formatKcal(kcal - goals.kcal)} over the goal of ${formatKcal(goals.kcal)}`}
+          </p>
+        </>
+      )}
+      <dl className="nutrients">
+        {MACROS.map((macro) => {
+          const goal = goals[macro];
+          return (
+            <div key={macro}>
+              <dt>{MACRO_LABELS[macro]}</dt>
+              <dd data-testid={`total-${macro}`}>
+                {formatTotalGrams(totals[macro])}
+                {goal !== null && (
+                  <>
+                    <Meter value={totals[macro].value} goal={goal} />{" "}
+                    <span className="of-goal">of {formatGrams(goal)}</span>
+                  </>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {incomplete && <p className="muted note">≥ or “unknown” means some foods below have no value for that nutrient.</p>}
+    </section>
+  );
+}
+
+function DayLog({ day, goals }: { day: string; goals: Goals }) {
   const entries = useDayEntries(day);
   if (!entries) return null;
-  const totals = sumNutrients(entries);
-  const incomplete = MACROS.some((macro) => totals[macro].missing > 0);
 
   return (
     <>
-      <section className="totals" aria-label="Totals">
-        <p className="kcal-total" data-testid="total-kcal">
-          <strong>{formatKcal(totals.kcal.value)}</strong> kcal
-        </p>
-        <dl className="nutrients">
-          {MACROS.map((macro) => (
-            <div key={macro}>
-              <dt>{MACRO_LABELS[macro]}</dt>
-              <dd data-testid={`total-${macro}`}>{formatTotalGrams(totals[macro])}</dd>
-            </div>
-          ))}
-        </dl>
-        {incomplete && (
-          <p className="muted note">≥ or “unknown” means some foods below have no value for that nutrient.</p>
-        )}
-      </section>
+      <DayTotals totals={sumNutrients(entries)} goals={goals} />
 
       {entries.length === 0 ? (
         <p className="empty">Nothing logged for this day yet.</p>

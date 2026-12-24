@@ -22,7 +22,8 @@ The two data scripts need DuckDB (`brew install duckdb`) and run on a developmen
 - `src/screens/`, `src/components/`: the interface.
 - `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
 - `src/foods/`: the shipped food lists, search, and suggestions.
-- `src/nutrition.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, number input and output, and calendar days.
+- `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
+- `src/router.ts`: screens and the back gesture.
 
 ## Food data
 

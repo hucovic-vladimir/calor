@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import { parseFoodFields, type FoodFields } from "./foods/food-input.ts";
+import { averageDay, axisTicks, summarizeDays } from "./history.ts";
+import type { LogEntry } from "./types.ts";
+
+const entry = (date: string, kcal: number, fat: number | null = 1): LogEntry => ({
+  id: `${date}-${kcal}`,
+  date,
+  createdAt: date,
+  updatedAt: date,
+  foodRef: "off:1",
+  name: "Food",
+  brand: null,
+  amount: 100,
+  per100: { kcal, protein: 10, carbs: 20, fat },
+});
+
+describe("summarizeDays", () => {
+  it("lists every calendar day, oldest first, and marks days without entries", () => {
+    const days = summarizeDays([entry("2026-12-31", 100), entry("2026-12-31", 50), entry("2027-01-02", 70)], "2027-01-02", 4);
+    expect(days.map((item) => [item.day, item.totals?.kcal.value ?? null])).toEqual([
+      ["2026-12-30", null],
+      ["2026-12-31", 150],
+      ["2027-01-01", null],
+      ["2027-01-02", 70],
+    ]);
+  });
+});
+
+describe("averageDay", () => {
+  it("counts only days with entries", () => {
+    const average = averageDay(summarizeDays([entry("2026-12-20", 1000), entry("2026-12-24", 2000)], "2026-12-24", 7));
+    expect(average?.dayCount).toBe(2);
+    expect(average?.totals.kcal.value).toBe(1500);
+    expect(average?.totals.protein.value).toBe(10);
+  });
+
+  it("stays marked as incomplete when any food had no value", () => {
+    const average = averageDay(summarizeDays([entry("2026-12-23", 1, null), entry("2026-12-24", 1, 4)], "2026-12-24", 7));
+    expect(average?.totals.fat).toEqual({ value: 2, known: 1, missing: 1 });
+  });
+
+  it("has no average without entries", () => {
+    expect(averageDay(summarizeDays([], "2026-12-24", 7))).toBeNull();
+  });
+});
+
+describe("axisTicks", () => {
+  it("uses round steps", () => {
+    expect(axisTicks(2300)).toEqual([0, 1000, 2000]);
+    expect(axisTicks(1900)).toEqual([0, 500, 1000, 1500]);
+    expect(axisTicks(180)).toEqual([0, 50, 100, 150]);
+  });
+});
+
+describe("parseFoodFields", () => {
+  const fields = (overrides: Partial<FoodFields> = {}): FoodFields => ({
+    name: " Domácí guláš ",
+    brand: "",
+    kcal: "120,5",
+    protein: "9",
+    carbs: "",
+    fat: "0",
+    ...overrides,
+  });
+
+  it("reads the form, keeping empty macros unknown and zeros as zero", () => {
+    expect(parseFoodFields(fields())).toEqual({
+      food: { name: "Domácí guláš", brand: null, per100: { kcal: 120.5, protein: 9, carbs: null, fat: 0 } },
+    });
+  });
+
+  it("needs a name and calories, and allows 0 kcal", () => {
+    expect(parseFoodFields(fields({ name: " ", kcal: "" }))).toEqual({
+      errors: { name: "Enter a name.", kcal: "Enter the calories." },
+    });
+    expect(parseFoodFields(fields({ kcal: "0" }))).toHaveProperty("food");
+  });
+
+  it("refuses impossible values and suggests the kJ mix-up", () => {
+    const result = parseFoodFields(fields({ kcal: "1046", protein: "101", fat: "-1" }));
+    expect(result).toEqual({
+      errors: {
+        kcal: "No food has over 900 kcal. Did you enter the kJ value?",
+        protein: "Can't be over 100 g.",
+        fat: "Enter a number, or leave empty.",
+      },
+    });
+  });
+});

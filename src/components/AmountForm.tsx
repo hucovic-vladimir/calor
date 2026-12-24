@@ -1,25 +1,23 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { formatGrams, formatKcal, parseAmount } from "../numbers.ts";
 import { MACRO_LABELS, MACROS, nutrientsFor } from "../nutrition.ts";
 import type { Nutrients } from "../types.ts";
+import { NumberField } from "./Field.tsx";
 
 type Props = {
   name: string;
   brand: string | null;
   per100: Nutrients;
   initialAmount: number;
-  submitLabel: string;
   onSubmit: (amount: number) => Promise<void>;
   children?: ReactNode;
 };
 
 /** Amount field with a live preview, used for new entries and for editing. */
-export function AmountForm({ name, brand, per100, initialAmount, submitLabel, onSubmit, children }: Props) {
+export function AmountForm({ name, brand, per100, initialAmount, onSubmit, children }: Props) {
   const [text, setText] = useState(String(initialAmount));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const inputId = useId();
-  const errorId = useId();
 
   const amount = parseAmount(text);
   const preview = amount === null ? null : nutrientsFor(per100, amount);
@@ -41,7 +39,7 @@ export function AmountForm({ name, brand, per100, initialAmount, submitLabel, on
   }
 
   return (
-    <form className="amount-form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate>
       <div className="food-title">
         <p className="food-name" lang="cs">
           {name}
@@ -52,30 +50,20 @@ export function AmountForm({ name, brand, per100, initialAmount, submitLabel, on
         </p>
       </div>
 
-      <label htmlFor={inputId}>Amount in g or ml</label>
-      <input
-        id={inputId}
+      <NumberField
+        label="Amount in g or ml"
         className="amount-input"
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
         autoFocus
         value={text}
-        aria-invalid={error !== null}
-        aria-describedby={error ? errorId : undefined}
+        error={error}
         onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => {
-          setText(event.currentTarget.value);
+        onValueChange={(value) => {
+          setText(value);
           setError(null);
         }}
       />
-      {error && (
-        <p id={errorId} className="error" role="alert">
-          {error}
-        </p>
-      )}
 
-      <dl className="nutrients" data-testid="preview">
+      <dl className="nutrients preview" data-testid="preview">
         <div>
           <dt>Energy</dt>
           <dd>{preview ? `${formatKcal(preview.kcal)} kcal` : "–"}</dd>
@@ -89,7 +77,7 @@ export function AmountForm({ name, brand, per100, initialAmount, submitLabel, on
       </dl>
 
       <button type="submit" className="primary" disabled={saving}>
-        {submitLabel}
+        Save
       </button>
       {children}
     </form>

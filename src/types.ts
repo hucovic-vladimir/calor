@@ -28,6 +28,10 @@ export type UserFood = {
   updatedAt: string;
 };
 
+/** Daily targets. `null` means no goal is set. */
+export type Goals = Nullable<Nutrients>;
+type Nullable<T> = { [Key in keyof T]: T[Key] | null };
+
 export type LogEntry = {
   id: string;
   /** Local calendar day, YYYY-MM-DD. */

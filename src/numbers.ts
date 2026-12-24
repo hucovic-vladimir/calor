@@ -1,11 +1,16 @@
 import type { Total } from "./nutrition.ts";
 
-/** Reads an amount above zero, typed with a decimal comma or point. */
-export function parseAmount(text: string): number | null {
+/** Reads a number of zero or more, typed with a decimal comma or point. */
+export function parseDecimal(text: string): number | null {
   const trimmed = text.trim();
   if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed)) return null;
-  const value = Number(trimmed.replace(",", "."));
-  return value > 0 ? value : null;
+  return Number(trimmed.replace(",", "."));
+}
+
+/** Reads an amount above zero. */
+export function parseAmount(text: string): number | null {
+  const value = parseDecimal(text);
+  return value === 0 ? null : value;
 }
 
 export function formatKcal(value: number): string {

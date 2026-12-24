@@ -4,6 +4,10 @@ export const MACROS = ["protein", "carbs", "fat"] as const;
 export type Macro = (typeof MACROS)[number];
 export const MACRO_LABELS: Record<Macro, string> = { protein: "Protein", carbs: "Carbs", fat: "Fat" };
 
+/** No food has more than this per 100 g: pure fat is about 900 kcal. */
+export const MAX_KCAL = 900;
+export const MAX_MACRO = 100;
+
 /** A sum that remembers how many of its parts had no value. */
 export type Total = { value: number; known: number; missing: number };
 export type Totals = Record<"kcal" | Macro, Total>;

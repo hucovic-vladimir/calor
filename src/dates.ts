@@ -30,6 +30,20 @@ export function formatDay(day: string): string {
   return `${weekday} ${rest}`;
 }
 
+/** For example "24 Dec". */
+export function formatShortDay(day: string): string {
+  return middayOf(day).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** For example "Thu". */
+export function formatWeekday(day: string): string {
+  return middayOf(day).toLocaleDateString("en-GB", { weekday: "short" });
+}
+
+export function isMonday(day: string): boolean {
+  return middayOf(day).getDay() === 1;
+}
+
 export function relativeDay(day: string, today: string): string | null {
   if (day === today) return "Today";
   if (day === addDays(today, -1)) return "Yesterday";

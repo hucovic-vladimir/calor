@@ -1,6 +1,6 @@
 import { AmountForm } from "../components/AmountForm.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
-import { goToToday } from "../router.ts";
+import { closeToTab } from "../router.ts";
 import { deleteEntry, updateEntryAmount, useEntry } from "../storage/index.ts";
 import type { LogEntry } from "../types.ts";
 
@@ -17,10 +17,9 @@ export function EditEntry({ id, onDeleted }: { id: string; onDeleted: (entry: Lo
             brand={entry.brand}
             per100={entry.per100}
             initialAmount={entry.amount}
-            submitLabel="Save"
             onSubmit={async (amount) => {
               await updateEntryAmount(entry.id, amount);
-              goToToday("/");
+              closeToTab("/");
             }}
           >
             <button
@@ -29,7 +28,7 @@ export function EditEntry({ id, onDeleted }: { id: string; onDeleted: (entry: Lo
               onClick={async () => {
                 await deleteEntry(entry.id);
                 onDeleted(entry);
-                goToToday("/");
+                closeToTab("/");
               }}
             >
               Delete entry

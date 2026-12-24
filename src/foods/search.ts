@@ -23,13 +23,20 @@ export function normalize(text: string): string {
     .trim();
 }
 
-/** Done once per food list. Shorter names come first, which orders equally good matches. */
+/** Shorter names come first, which orders equally good matches. */
+const byName = (a: IndexedFood, b: IndexedFood): number =>
+  a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/** Normalising is the slow part, so do this once per food list. */
 export function indexFoods(foods: Iterable<Food>): FoodIndex {
-  const index = Array.from(foods, (food) => {
+  return Array.from(foods, (food) => {
     const name = normalize(food.name);
     return { food, name, text: ` ${name} ${normalize(food.brand ?? "")}` };
-  });
-  return index.sort((a, b) => a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }).sort(byName);
+}
+
+export function mergeIndexes(a: FoodIndex, b: FoodIndex): FoodIndex {
+  return [...a, ...b].sort(byName);
 }
 
 /**
