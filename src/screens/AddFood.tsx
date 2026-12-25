@@ -41,6 +41,9 @@ export function AddFood({ day, dayLabel, query, onQueryChange, catalog, usage }:
           />
         </div>
         <div className="add-actions">
+          <button type="button" className="secondary" onClick={() => openScreen(path("/scan", { day }))}>
+            Scan barcode
+          </button>
           <button
             type="button"
             className="secondary"

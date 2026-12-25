@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { serializeFoodFile } from "../src/foods/food-file.ts";
-import { cleanProducts, cleanText, type RawProduct } from "./clean-foods.ts";
+import { cleanText } from "../src/foods/clean.ts";
+import { cleanProducts, type RawProduct } from "./clean-foods.ts";
 
 function product(overrides: Partial<RawProduct> = {}): RawProduct {
   return {

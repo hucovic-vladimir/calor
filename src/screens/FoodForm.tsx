@@ -3,22 +3,57 @@ import { Field, NumberField } from "../components/Field.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { userFoodRef } from "../foods/catalog.ts";
 import { parseFoodFields, type FoodErrors, type FoodFields } from "../foods/food-input.ts";
+import type { LookupResult } from "../foods/lookup.ts";
 import { MACRO_LABELS, MACROS } from "../nutrition.ts";
 import { goBack, path, replaceScreen } from "../router.ts";
-import { addManualFood, deleteUserFood, updateUserFood } from "../storage/index.ts";
+import { addUserFood, deleteUserFood, updateUserFood, type UserFoodInput } from "../storage/index.ts";
 import type { UserFood } from "../types.ts";
 
-/** Adds a food by hand, then continues to its amount. */
-export function NewFood({ name, day, dayLabel }: { name: string; day: string | null; dayLabel: string | null }) {
+const text = (value: number | null | undefined): string => String(value ?? "");
+
+const LOOKUP_NOTES = {
+  missing: "This barcode isn't on Open Food Facts. Copy the values from the label.",
+  offline: "This barcode isn't in the food list, and you're offline. Copy the values from the label.",
+  busy: "Open Food Facts is getting too many requests. Copy the values from the label, or scan again in a minute.",
+  failed: "Open Food Facts couldn't be reached. Copy the values from the label, or scan again later.",
+};
+
+function lookupNote(result: LookupResult): string {
+  if (result.status !== "found") return LOOKUP_NOTES[result.status];
+  if (!result.per100) return "Open Food Facts has no usable calories for this product. Copy the values from the label.";
+  return "Found on Open Food Facts. Check the values against the label before you continue.";
+}
+
+type NewFoodProps = {
+  name: string;
+  /** Set if the food was scanned. */
+  code: string | null;
+  lookup: LookupResult | null;
+  day: string | null;
+  dayLabel: string | null;
+};
+
+/** Adds a food by hand, or reviews one found by its barcode, then continues to its amount. */
+export function NewFood({ name, code, lookup, day, dayLabel }: NewFoodProps) {
+  const found = lookup?.status === "found" ? lookup : null;
   return (
     <>
-      <ScreenHeader title="Add manually" detail={dayLabel} back={path("/add", { day })} />
+      <ScreenHeader title={found?.per100 ? "Check food" : "Add manually"} detail={dayLabel} back={path("/add", { day })} />
       <main>
         <FoodForm
-          initial={{ name, brand: "", kcal: "", protein: "", carbs: "", fat: "" }}
+          initial={{
+            name: found?.name ?? name,
+            brand: found?.brand ?? "",
+            kcal: text(found?.per100?.kcal),
+            protein: text(found?.per100?.protein),
+            carbs: text(found?.per100?.carbs),
+            fat: text(found?.per100?.fat),
+          }}
+          code={code}
+          note={lookup && lookupNote(lookup)}
           submitLabel="Continue"
           onSubmit={async (food) => {
-            const id = await addManualFood(food);
+            const id = await addUserFood(food, { code, source: found?.per100 ? "off" : "manual" });
             replaceScreen(path("/add", { day, food: userFoodRef(id) }));
           }}
         />
@@ -30,7 +65,6 @@ export function NewFood({ name, day, dayLabel }: { name: string; day: string | n
 /** Edits or deletes a food the user added. */
 export function EditFood({ food, onDeleted }: { food: UserFood | undefined; onDeleted: (food: UserFood) => void }) {
   const back = path("/my-foods");
-  const text = (value: number | null) => String(value ?? "");
   return (
     <>
       <ScreenHeader title="Edit food" back={back} />
@@ -45,6 +79,7 @@ export function EditFood({ food, onDeleted }: { food: UserFood | undefined; onDe
               carbs: text(food.per100.carbs),
               fat: text(food.per100.fat),
             }}
+            code={food.code}
             submitLabel="Save"
             onSubmit={async (input) => {
               await updateUserFood(food.id, input);
@@ -74,12 +109,14 @@ export function EditFood({ food, onDeleted }: { food: UserFood | undefined; onDe
 
 type FormProps = {
   initial: FoodFields;
+  code: string | null;
+  note?: string | null;
   submitLabel: string;
-  onSubmit: (food: Parameters<typeof addManualFood>[0]) => Promise<void>;
+  onSubmit: (food: UserFoodInput) => Promise<void>;
   children?: React.ReactNode;
 };
 
-function FoodForm({ initial, submitLabel, onSubmit, children }: FormProps) {
+function FoodForm({ initial, code, note, submitLabel, onSubmit, children }: FormProps) {
   const [fields, setFields] = useState(initial);
   const [errors, setErrors] = useState<FoodErrors>({});
   const [failed, setFailed] = useState(false);
@@ -117,6 +154,8 @@ function FoodForm({ initial, submitLabel, onSubmit, children }: FormProps) {
 
   return (
     <form className="form" onSubmit={submit} noValidate>
+      {note && <p role="status">{note}</p>}
+      {code && <p className="muted">Barcode {code}</p>}
       <Field label="Name" lang="cs" autoFocus={initial.name === ""} {...bind("name")} />
       <Field label="Brand (optional)" lang="cs" {...bind("brand")} />
       <fieldset>

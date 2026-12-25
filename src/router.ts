@@ -57,7 +57,7 @@ export function useLocation(): URL {
   return new URL(useSyncExternalStore(subscribe, () => window.location.href));
 }
 
-type Screen = "/" | "/add" | "/entry" | "/history" | "/settings" | "/my-foods" | "/food";
+type Screen = "/" | "/add" | "/scan" | "/entry" | "/history" | "/settings" | "/my-foods" | "/food";
 
 /** Builds an app address, leaving out parameters that are null. */
 export function path(screen: Screen, params: Record<string, string | null> = {}): string {

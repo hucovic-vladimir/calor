@@ -499,6 +499,20 @@ legend {
   min-height: 3rem;
 }
 
+/* The video is magnified, so its edges are cut off here. */
+.camera {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: #000000;
+}
+
+.camera video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .food-title .food-name {
   font-size: 1.25rem;
   font-weight: 600;

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fakeCamera } from "./camera.ts";
 import { logFood } from "./helpers.ts";
 import { startServer } from "./server.ts";
 
@@ -25,6 +26,16 @@ test("after one full load, it opens, searches and logs with no server at all", a
   await page.goto(`${server.url}/settings`);
   await expect(page.getByTestId("offline-status")).toContainText("Ready");
   await expect(page.getByTestId("food-list-version")).toBeVisible();
+});
+
+test("scans with no server at all", async ({ page }) => {
+  const server = await startServer();
+  await fakeCamera(page, "8594001021758");
+  await page.goto(server.url);
+  await expect(page.getByText("Ready to use offline")).toBeVisible();
+  await server.stop();
+  await page.goto(`${server.url}/scan`);
+  await expect(page.getByLabel("Amount in g or ml")).toBeVisible();
 });
 
 test("offers a new version, and never reloads a window where something is being entered", async ({ context }) => {

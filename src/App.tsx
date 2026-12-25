@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Toast } from "./components/Toast.tsx";
 import { formatDay, isDay, useToday } from "./dates.ts";
+import { parseBarcode } from "./foods/barcode.ts";
 import { useCatalog } from "./foods/catalog.ts";
 import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offline.ts";
 import { useLocation } from "./router.ts";
@@ -10,6 +11,7 @@ import { EditFood, NewFood } from "./screens/FoodForm.tsx";
 import { History } from "./screens/History.tsx";
 import { LogFood } from "./screens/LogFood.tsx";
 import { MyFoods } from "./screens/MyFoods.tsx";
+import { Scan, type ScannedProduct } from "./screens/Scan.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Today } from "./screens/Today.tsx";
 import { importData, restoreEntry, restoreUserFood, useFoodUsage, useGoals, useUserFoods } from "./storage/index.ts";
@@ -29,6 +31,8 @@ export function App() {
   const offline = useOffline();
   // Kept here so that going back from a food returns to the same results.
   const [query, setQuery] = useState("");
+  // Not looked up again if the form is reloaded: one scan is one request.
+  const [scanned, setScanned] = useState<ScannedProduct | null>(null);
   const [undoable, setUndoable] = useState<Undoable | null>(null);
   const clearUndoable = useCallback(() => setUndoable(null), []);
 
@@ -63,6 +67,8 @@ export function App() {
         if (foodRef) return <LogFood key={foodRef} {...{ foodRef, day, dayLabel, catalog, usage }} />;
         return <AddFood {...{ day, dayLabel, query, catalog, usage }} onQueryChange={setQuery} />;
       }
+      case "/scan":
+        return <Scan {...{ day, dayLabel, catalog, userFoods }} onLookedUp={setScanned} />;
       case "/entry":
         return (
           <EditEntry
@@ -72,7 +78,11 @@ export function App() {
         );
       case "/food": {
         const id = param("id");
-        if (id === null) return <NewFood name={param("name") ?? ""} day={day} dayLabel={dayLabel} />;
+        if (id === null) {
+          const code = parseBarcode(param("code") ?? "");
+          const lookup = scanned && scanned.code === code ? scanned.result : null;
+          return <NewFood name={param("name") ?? ""} {...{ code, lookup, day, dayLabel }} />;
+        }
         if (!userFoods) return null;
         return (
           <EditFood

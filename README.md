@@ -22,7 +22,8 @@ The two data scripts need DuckDB (`brew install duckdb`) and run on a developmen
 
 - `src/screens/`, `src/components/`: the interface.
 - `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
-- `src/foods/`: the shipped food lists, search, and suggestions.
+- `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`, the only request to another site).
+- `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
 - `src/router.ts`: screens and the back gesture.
 - `src/offline.ts`: the service worker, the offline copy, and updates. It is not active in `npm run dev`; use `npm run build` and `npm run preview`.
@@ -30,11 +31,15 @@ The two data scripts need DuckDB (`brew install duckdb`) and run on a developmen
 
 A new version never takes over by itself. The app offers an update on the Today, History and Settings screens, and a window with an open form reloads only after the form is closed.
 
+## Deployment
+
+A push to `main` runs all tests on GitHub Actions, then uploads the tested build to Azure Static Web Apps. If a test fails, nothing is deployed. Caching, app routes and the content security policy are in `public/staticwebapp.config.json`. Any new outside request has to be allowed there first.
+
 ## Food data
 
 Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The row format is in `src/foods/food-file.ts`.
 
-**`foods.json`**: packaged products tagged as sold in Czechia, by barcode. The cleaning rules are in `scripts/clean-foods.ts`. Two are worth knowing:
+**`foods.json`**: packaged products tagged as sold in Czechia, by barcode. The cleaning rules are in `src/foods/clean.ts`. Two are worth knowing:
 
 - A calorie value that is clearly kilojoules is converted. This needs all three macros to agree, and no kJ value from the label that contradicts it.
 - `energy_100g` in the export is calculated from kcal when only kcal was entered, so it can't be used to check kcal.

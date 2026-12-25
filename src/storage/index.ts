@@ -70,9 +70,9 @@ export function useFoodUsage(): UsageMap | undefined {
 export type UserFoodInput = Pick<UserFood, "name" | "brand" | "per100">;
 
 /** Returns the new food's id. */
-export async function addManualFood(input: UserFoodInput): Promise<string> {
+export async function addUserFood(input: UserFoodInput, origin: Pick<UserFood, "code" | "source">): Promise<string> {
   const id = crypto.randomUUID();
-  await db.userFoods.add({ ...input, id, code: null, source: "manual", updatedAt: new Date().toISOString() });
+  await db.userFoods.add({ ...input, ...origin, id, updatedAt: new Date().toISOString() });
   return id;
 }
 
