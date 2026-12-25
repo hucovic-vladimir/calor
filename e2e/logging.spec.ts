@@ -24,7 +24,7 @@ test("40 g of a 250 kcal food adds 100 kcal, and survives a reload", async ({ pa
   await page.getByRole("searchbox").fill("rohlik");
   await page.getByRole("button", { name: /Rohlík tukový/ }).click();
 
-  const amount = page.getByLabel("Amount in g or ml");
+  const amount = page.getByLabel(/^Amount in/);
   await expect(amount).toBeFocused();
   await expect(amount).toHaveValue("100");
   await amount.fill("40");
@@ -44,7 +44,7 @@ test("accepts a decimal comma and refuses an empty amount", async ({ page }) => 
   await page.getByRole("searchbox").fill("jog bil");
   await page.getByRole("button", { name: /Bílý jogurt/ }).click();
 
-  const amount = page.getByLabel("Amount in g or ml");
+  const amount = page.getByLabel(/^Amount in/);
   await amount.fill("");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert")).toContainText("Enter an amount above 0");
@@ -69,7 +69,7 @@ test("suggests recent foods with the last amount", async ({ page }) => {
   await logFood(page, "jogurt", "Bílý jogurt", "150");
   await page.getByRole("button", { name: "Add food" }).click();
   await page.getByRole("list", { name: "Recent" }).getByRole("button", { name: "Bílý jogurt" }).click();
-  await expect(page.getByLabel("Amount in g or ml")).toHaveValue("150");
+  await expect(page.getByLabel(/^Amount in/)).toHaveValue("150");
 });
 
 test("going back from a food keeps the search", async ({ page }) => {
@@ -90,8 +90,8 @@ test("edits an entry, deletes it and undoes the delete", async ({ page }) => {
   await logFood(page, "rohlik", "Rohlík tukový", "40");
 
   await page.getByRole("button", { name: /Rohlík tukový/ }).click();
-  await expect(page.getByLabel("Amount in g or ml")).toHaveValue("40");
-  await page.getByLabel("Amount in g or ml").fill("80");
+  await expect(page.getByLabel(/^Amount in/)).toHaveValue("40");
+  await page.getByLabel(/^Amount in/).fill("80");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("total-kcal")).toHaveText("200 kcal");
 

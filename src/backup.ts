@@ -1,7 +1,7 @@
 import { isDay } from "./dates.ts";
-import type { Goals, LogEntry, Nutrients, UserFood } from "./types.ts";
+import type { Goals, LogEntry, Nutrients, Portion, Unit, UserFood } from "./types.ts";
 
-/** Increase when the format changes, and keep reading the older ones. */
+/** Increase when older versions of the app couldn't read the file any more. Keep reading the older formats. */
 const FORMAT_VERSION = 1;
 
 export type BackupData = { entries: LogEntry[]; userFoods: UserFood[]; goals: Goals };
@@ -56,6 +56,12 @@ const isZeroOrMore = (value: unknown): value is number =>
 const isAboveZero = (value: unknown): value is number => isZeroOrMore(value) && value > 0;
 const isZeroOrMoreOrNull = (value: unknown): value is number | null => value === null || isZeroOrMore(value);
 const isAboveZeroOrNull = (value: unknown): value is number | null => value === null || isAboveZero(value);
+const isUnitOrMissing = (value: unknown): value is Unit | undefined =>
+  value === undefined || value === "g" || value === "ml";
+const isPortion = (value: unknown): value is Portion =>
+  isObject(value) && ["package", "piece", "serving"].includes(value.kind as string) && isAboveZero(value.amount);
+const isPortionsOrMissing = (value: unknown): value is Portion[] | undefined =>
+  value === undefined || (Array.isArray(value) && value.every(isPortion));
 const isSource = (value: unknown): value is UserFood["source"] => value === "manual" || value === "off";
 
 function check<T>(value: unknown, isValid: (value: unknown) => value is T, what: string): T {
@@ -89,6 +95,7 @@ function readEntry(item: Record<string, unknown>, where: string): LogEntry {
     name: check(item.name, isText, `${where}, name`),
     brand: check(item.brand, isTextOrNull, `${where}, brand`),
     amount: check(item.amount, isAboveZero, `${where}, amount`),
+    unit: check(item.unit, isUnitOrMissing, `${where}, unit`),
     per100: readNutrients(item.per100, where),
   };
 }
@@ -100,6 +107,8 @@ function readUserFood(item: Record<string, unknown>, where: string): UserFood {
     name: check(item.name, isText, `${where}, name`),
     brand: check(item.brand, isTextOrNull, `${where}, brand`),
     per100: readNutrients(item.per100, where),
+    unit: check(item.unit, isUnitOrMissing, `${where}, unit`),
+    portions: check(item.portions, isPortionsOrMissing, `${where}, sizes`)?.map(({ kind, amount }) => ({ kind, amount })),
     source: check(item.source, isSource, `${where}, source`),
     updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
   };

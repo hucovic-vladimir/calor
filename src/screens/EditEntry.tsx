@@ -1,11 +1,16 @@
 import { AmountForm } from "../components/AmountForm.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import type { Catalog } from "../foods/catalog.ts";
 import { closeToTab } from "../router.ts";
 import { deleteEntry, updateEntryAmount, useEntry } from "../storage/index.ts";
 import type { LogEntry } from "../types.ts";
 
-export function EditEntry({ id, onDeleted }: { id: string; onDeleted: (entry: LogEntry) => void }) {
+type Props = { id: string; catalog: Catalog; onDeleted: (entry: LogEntry) => void };
+
+export function EditEntry({ id, catalog, onDeleted }: Props) {
   const entry = useEntry(id);
+  // Sizes aren't stored with the entry, so they come from the food if it's still there.
+  const listed = entry ? catalog.foods.get(entry.foodRef) : undefined;
   return (
     <>
       <ScreenHeader title="Edit entry" back="/" />
@@ -13,9 +18,7 @@ export function EditEntry({ id, onDeleted }: { id: string; onDeleted: (entry: Lo
         {entry === null && <p className="empty">This entry has been deleted.</p>}
         {entry && (
           <AmountForm
-            name={entry.name}
-            brand={entry.brand}
-            per100={entry.per100}
+            food={{ ...entry, portions: listed?.unit === entry.unit ? listed?.portions : undefined }}
             initialAmount={entry.amount}
             onSubmit={async (amount) => {
               await updateEntryAmount(entry.id, amount);

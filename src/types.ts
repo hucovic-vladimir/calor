@@ -6,11 +6,19 @@ export type Nutrients = {
   fat: number | null;
 };
 
+export type Unit = "g" | "ml";
+
+/** A common amount of a food, in the food's unit. */
+export type Portion = { kind: "package" | "piece" | "serving"; amount: number };
+
+/** What the amounts and nutrients of a food refer to. Both are missing if unknown. */
+export type Measure = { unit?: Unit; portions?: Portion[] };
+
 /** `off:<barcode>`, `base:<staple id>` or `user:<id>`. */
 export type FoodRef = string;
 
 /** Any food that can be searched and logged, wherever it came from. */
-export type Food = {
+export type Food = Measure & {
   ref: FoodRef;
   name: string;
   brand: string | null;
@@ -18,7 +26,7 @@ export type Food = {
 };
 
 /** Entered by hand or fetched by barcode. */
-export type UserFood = {
+export type UserFood = Measure & {
   id: string;
   code: string | null;
   name: string;
@@ -44,7 +52,8 @@ export type LogEntry = {
   /** Name, brand and nutrients are copied, so food list updates never change past days. */
   name: string;
   brand: string | null;
-  /** Grams or millilitres. */
   amount: number;
+  /** Missing if it wasn't known. Shown as g then. */
+  unit?: Unit;
   per100: Nutrients;
 };

@@ -73,6 +73,7 @@ export function App() {
         return (
           <EditEntry
             id={param("id") ?? ""}
+            catalog={catalog}
             onDeleted={(entry) => offerUndo(deletedMessage(entry.name), () => restoreEntry(entry))}
           />
         );

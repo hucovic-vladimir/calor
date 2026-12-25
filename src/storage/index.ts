@@ -22,6 +22,7 @@ export async function addEntry(food: Food, amount: number, day: string | null): 
     brand: food.brand,
     amount,
     per100: { ...food.per100 },
+    unit: food.unit,
   });
   if ((await db.entries.count()) === 1) requestPersistence();
 }
@@ -67,7 +68,7 @@ export function useFoodUsage(): UsageMap | undefined {
   return useLiveQuery(async () => summarizeUsage(await db.entries.toArray()));
 }
 
-export type UserFoodInput = Pick<UserFood, "name" | "brand" | "per100">;
+export type UserFoodInput = Pick<UserFood, "name" | "brand" | "per100" | "unit" | "portions">;
 
 /** Returns the new food's id. */
 export async function addUserFood(input: UserFoodInput, origin: Pick<UserFood, "code" | "source">): Promise<string> {

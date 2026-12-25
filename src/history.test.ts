@@ -57,6 +57,7 @@ describe("parseFoodFields", () => {
   const fields = (overrides: Partial<FoodFields> = {}): FoodFields => ({
     name: " Domácí guláš ",
     brand: "",
+    package: "",
     kcal: "120,5",
     protein: "9",
     carbs: "",
@@ -66,8 +67,14 @@ describe("parseFoodFields", () => {
 
   it("reads the form, keeping empty macros unknown and zeros as zero", () => {
     expect(parseFoodFields(fields())).toEqual({
-      food: { name: "Domácí guláš", brand: null, per100: { kcal: 120.5, protein: 9, carbs: null, fat: 0 } },
+      food: { name: "Domácí guláš", brand: null, packageSize: null, per100: { kcal: 120.5, protein: 9, carbs: null, fat: 0 } },
     });
+  });
+
+  it("reads the package size, which is optional", () => {
+    expect(parseFoodFields(fields({ package: "12,5" }))).toHaveProperty("food.packageSize", 12.5);
+    expect(parseFoodFields(fields({ package: "0" }))).toHaveProperty("errors.package");
+    expect(parseFoodFields(fields({ package: "one" }))).toHaveProperty("errors.package");
   });
 
   it("needs a name and calories, and allows 0 kcal", () => {

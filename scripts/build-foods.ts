@@ -35,6 +35,9 @@ const SQL = `
     proteins_100g AS protein,
     carbohydrates_100g AS carbs,
     fat_100g AS fat,
+    quantity,
+    serving_size AS serving,
+    categories_tags AS categories,
     last_modified_t AS modified
   FROM read_csv('${RAW_FILE}', delim='\\t', header=true, quote='', all_varchar=true, store_rejects=true)
   WHERE countries_tags LIKE '%en:czech-republic%';
@@ -78,6 +81,12 @@ line("no protein value", rows.filter((row) => row[4] === null).length);
 line("no carbs value", rows.filter((row) => row[5] === null).length);
 line("no fat value", rows.filter((row) => row[6] === null).length);
 line("macros add up to over 105 g", rows.filter((row) => (row[4] ?? 0) + (row[5] ?? 0) + (row[6] ?? 0) > 105).length);
+
+console.log("Sizes");
+line("g or ml known", rows.filter((row) => row[7]).length);
+line("package", rows.filter((row) => row[8]).length);
+line("piece of a multipack", rows.filter((row) => row[9]).length);
+line("serving", rows.filter((row) => row[10]).length);
 
 // Checked before writing, so a bad filter can't replace a good file.
 if (rows.length < MIN_PRODUCTS) {

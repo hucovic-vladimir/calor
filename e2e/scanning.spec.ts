@@ -43,7 +43,7 @@ test("scans a listed product without going online, and turns the camera off", as
   await expect(page.getByText("Minerálka")).toBeVisible();
   expect(await cameraStates(page)).toEqual(["ended"]);
   expect(requests).toEqual([]);
-  await page.getByLabel("Amount in g or ml").fill("500");
+  await page.getByLabel(/^Amount in/).fill("500");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("total-kcal")).toHaveText("100 kcal");
 });
@@ -64,7 +64,9 @@ for (const [format, code, name] of OTHER_TYPES) {
 test("looks up an unlisted product once, saves it after a review, and knows it next time", async ({ page }) => {
   const nutriments = { "energy-kcal_100g": 150, proteins_100g: 8, carbohydrates_100g: 12.5 };
   const requests = await mockLookup(page, (route) =>
-    route.fulfill({ json: { status: 1, product: { product_name: "Tvarohový dezert", brands: "Olma", nutriments } } }),
+    route.fulfill({
+      json: { status: 1, product: { product_name: "Tvarohový dezert", brands: "Olma", nutriments, quantity: "4 x 90 g" } },
+    }),
   );
   await fakeCamera(page, UNLISTED);
   await openScanner(page);
@@ -74,17 +76,19 @@ test("looks up an unlisted product once, saves it after a review, and knows it n
   await expect(page.getByLabel("Name")).toHaveValue("Tvarohový dezert");
   await expect(page.getByLabel("Carbs in g")).toHaveValue("12.5");
   await expect(page.getByLabel("Fat in g")).toHaveValue("");
+  await expect(page.getByLabel("Package in g")).toHaveValue("360");
   await page.getByLabel("Energy in kcal").fill("160");
   await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("button", { name: "1 piece (90 g)" })).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("total-kcal")).toHaveText("160 kcal");
   await expect(page.getByTestId("total-fat")).toHaveText("unknown");
   expect(requests).toEqual([
-    `https://world.openfoodfacts.org/api/v2/product/${UNLISTED}.json?fields=code,product_name,brands,nutriments`,
+    `https://world.openfoodfacts.org/api/v2/product/${UNLISTED}.json?fields=code,product_name,brands,nutriments,quantity,serving_size,categories_tags`,
   ]);
 
   await openScanner(page);
-  await expect(page.getByLabel("Amount in g or ml")).toBeVisible();
+  await expect(page.getByLabel(/^Amount in/)).toBeVisible();
   await expect(page.getByText("Tvarohový dezert")).toBeVisible();
   expect(requests).toHaveLength(1);
 });
@@ -126,7 +130,7 @@ test("doesn't try to look up a product when offline", async ({ page, context }) 
   await page.getByLabel("Name").fill("Dezert");
   await page.getByLabel("Energy in kcal").fill("100");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByLabel("Amount in g or ml")).toBeVisible();
+  await expect(page.getByLabel(/^Amount in/)).toBeVisible();
   expect(requests).toEqual([]);
 });
 

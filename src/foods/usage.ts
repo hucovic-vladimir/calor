@@ -11,11 +11,11 @@ export type UsageMap = ReadonlyMap<FoodRef, FoodUsage>;
 
 export function summarizeUsage(entries: LogEntry[]): UsageMap {
   const usage = new Map<FoodRef, FoodUsage>();
-  for (const { foodRef: ref, name, brand, per100, amount, createdAt } of entries) {
+  for (const { foodRef: ref, name, brand, per100, unit, amount, createdAt } of entries) {
     const known = usage.get(ref);
     const count = (known?.count ?? 0) + 1;
     if (known && known.lastUsed >= createdAt) known.count = count;
-    else usage.set(ref, { food: { ref, name, brand, per100 }, count, lastUsed: createdAt, lastAmount: amount });
+    else usage.set(ref, { food: { ref, name, brand, per100, unit }, count, lastUsed: createdAt, lastAmount: amount });
   }
   return usage;
 }

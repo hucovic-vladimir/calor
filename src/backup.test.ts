@@ -35,6 +35,22 @@ describe("export and import", () => {
     expect(parseBackup(JSON.stringify(exported()))).toEqual({ ...data, exportedAt: "2026-12-25T08:00:00.000Z" });
   });
 
+  it("keeps units and sizes, and reads files from before they existed", () => {
+    const portions = [{ kind: "package" as const, amount: 500 }];
+    const withUnits: BackupData = {
+      ...data,
+      entries: [{ ...entry("a"), unit: "ml" }],
+      userFoods: [{ ...food, unit: "ml", portions }],
+    };
+    expect(parseBackup(serializeBackup(withUnits, new Date()))).toMatchObject(withUnits);
+    const file = exported();
+    file.userFoods[0].portions = [{ kind: "package", amount: 0 }];
+    expect(() => parseBackup(JSON.stringify(file))).toThrow("food 1, sizes");
+    file.userFoods[0].portions = [];
+    file.entries[1].unit = "oz";
+    expect(() => parseBackup(JSON.stringify(file))).toThrow("entry 2, unit");
+  });
+
   it("refuses files that aren't exports", () => {
     for (const text of ["", "hello", "[]", "null", "{}", '{"app":"other","formatVersion":1}']) {
       expect(() => parseBackup(text), text).toThrow("isn't a Calor export");

@@ -44,6 +44,8 @@ Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The row for
 - A calorie value that is clearly kilojoules is converted. This needs all three macros to agree, and no kJ value from the label that contradicts it.
 - `energy_100g` in the export is calculated from kcal when only kcal was entered, so it can't be used to check kcal.
 
+Package, piece and serving sizes are read from the label text in `src/foods/portions.ts`. A size in ml is only right if the calories are per 100 ml too. Ice cream often breaks that rule, so its volume is never used.
+
 **`staples.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. The `id` values end up in saved log entries, so never change or reuse one.
 
 ## Data licences

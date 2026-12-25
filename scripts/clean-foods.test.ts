@@ -14,6 +14,9 @@ function product(overrides: Partial<RawProduct> = {}): RawProduct {
     protein: "9",
     carbs: "55",
     fat: "2",
+    quantity: null,
+    serving: null,
+    categories: null,
     modified: "1",
     ...overrides,
   };

@@ -116,7 +116,8 @@ function EntryRow({ entry }: { entry: LogEntry }) {
           {entry.name}
         </span>
         <span className="muted">
-          {entry.amount.toLocaleString("en-GB")} g{entry.brand && <span lang="cs">, {entry.brand}</span>}
+          {entry.amount.toLocaleString("en-GB")} {entry.unit ?? "g"}
+          {entry.brand && <span lang="cs">, {entry.brand}</span>}
         </span>
         {missing.length > 0 && <span className="muted">No value for {missing.join(", ")}</span>}
       </span>

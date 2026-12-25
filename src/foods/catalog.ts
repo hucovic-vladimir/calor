@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Food, FoodRef, UserFood } from "../types.ts";
-import type { FoodFile } from "./food-file.ts";
+import { rowToMeasure, type FoodFile } from "./food-file.ts";
 import { indexFoods, mergeIndexes, type FoodIndex } from "./search.ts";
 
 /** The read-only food lists shipped with the app. */
@@ -26,12 +26,10 @@ async function fetchFoods(path: string, prefix: "off" | "base"): Promise<{ file:
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   const file = (await response.json()) as FoodFile;
-  const foods = file.rows.map(([id, name, brand, kcal, protein, carbs, fat]) => ({
-    ref: `${prefix}:${id}`,
-    name,
-    brand,
-    per100: { kcal, protein, carbs, fat },
-  }));
+  const foods = file.rows.map((row) => {
+    const [id, name, brand, kcal, protein, carbs, fat] = row;
+    return { ref: `${prefix}:${id}`, name, brand, per100: { kcal, protein, carbs, fat }, ...rowToMeasure(row) };
+  });
   return { file, foods };
 }
 
@@ -52,7 +50,14 @@ async function loadShippedFoods(): Promise<ShippedFoods> {
 
 export const userFoodRef = (id: string): FoodRef => `user:${id}`;
 
-const asFood = ({ id, name, brand, per100 }: UserFood): Food => ({ ref: userFoodRef(id), name, brand, per100 });
+const asFood = ({ id, name, brand, per100, unit, portions }: UserFood): Food => ({
+  ref: userFoodRef(id),
+  name,
+  brand,
+  per100,
+  unit,
+  portions,
+});
 
 /** `userFoods` is undefined while loading. */
 export function useCatalog(userFoods: UserFood[] | undefined): Catalog {

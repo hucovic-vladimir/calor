@@ -7,7 +7,7 @@ import type { LookupResult } from "../foods/lookup.ts";
 import { MACRO_LABELS, MACROS } from "../nutrition.ts";
 import { goBack, path, replaceScreen } from "../router.ts";
 import { addUserFood, deleteUserFood, updateUserFood, type UserFoodInput } from "../storage/index.ts";
-import type { UserFood } from "../types.ts";
+import type { Measure, Unit, UserFood } from "../types.ts";
 
 const text = (value: number | null | undefined): string => String(value ?? "");
 
@@ -44,11 +44,13 @@ export function NewFood({ name, code, lookup, day, dayLabel }: NewFoodProps) {
           initial={{
             name: found?.name ?? name,
             brand: found?.brand ?? "",
+            package: text(packageSize(found?.measure)),
             kcal: text(found?.per100?.kcal),
             protein: text(found?.per100?.protein),
             carbs: text(found?.per100?.carbs),
             fat: text(found?.per100?.fat),
           }}
+          measure={found?.measure}
           code={code}
           note={lookup && lookupNote(lookup)}
           submitLabel="Continue"
@@ -74,11 +76,13 @@ export function EditFood({ food, onDeleted }: { food: UserFood | undefined; onDe
             initial={{
               name: food.name,
               brand: food.brand ?? "",
+              package: text(packageSize(food)),
               kcal: text(food.per100.kcal),
               protein: text(food.per100.protein),
               carbs: text(food.per100.carbs),
               fat: text(food.per100.fat),
             }}
+            measure={food}
             code={food.code}
             submitLabel="Save"
             onSubmit={async (input) => {
@@ -107,8 +111,14 @@ export function EditFood({ food, onDeleted }: { food: UserFood | undefined; onDe
   );
 }
 
+const UNITS: Unit[] = ["g", "ml"];
+
+const packageSize = (measure: Measure | undefined): number | undefined =>
+  measure?.portions?.find((portion) => portion.kind === "package")?.amount;
+
 type FormProps = {
   initial: FoodFields;
+  measure: Measure | undefined;
   code: string | null;
   note?: string | null;
   submitLabel: string;
@@ -116,8 +126,9 @@ type FormProps = {
   children?: React.ReactNode;
 };
 
-function FoodForm({ initial, code, note, submitLabel, onSubmit, children }: FormProps) {
+function FoodForm({ initial, measure, code, note, submitLabel, onSubmit, children }: FormProps) {
   const [fields, setFields] = useState(initial);
+  const [unit, setUnit] = useState<Unit>(measure?.unit ?? "g");
   const [errors, setErrors] = useState<FoodErrors>({});
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -145,7 +156,11 @@ function FoodForm({ initial, code, note, submitLabel, onSubmit, children }: Form
     setSaving(true);
     setFailed(false);
     try {
-      await onSubmit(result.food);
+      const { packageSize, ...food } = result.food;
+      // Piece and serving sizes aren't in the form. They only still fit if the unit is the same.
+      const others = unit === measure?.unit ? (measure.portions ?? []).filter(({ kind }) => kind !== "package") : [];
+      const portions = [...(packageSize === null ? [] : [{ kind: "package" as const, amount: packageSize }]), ...others];
+      await onSubmit({ ...food, unit, portions });
     } catch {
       setFailed(true);
       setSaving(false);
@@ -157,9 +172,19 @@ function FoodForm({ initial, code, note, submitLabel, onSubmit, children }: Form
       {note && <p role="status">{note}</p>}
       {code && <p className="muted">Barcode {code}</p>}
       <Field label="Name" lang="cs" autoFocus={initial.name === ""} {...bind("name")} />
-      <Field label="Brand (optional)" lang="cs" {...bind("brand")} />
+      <div className="field-grid">
+        <Field label="Brand (optional)" lang="cs" {...bind("brand")} />
+        <NumberField label={`Package in ${unit}`} {...bind("package")} />
+      </div>
       <fieldset>
-        <legend>Per 100 g or ml</legend>
+        <legend>Per 100 {unit}</legend>
+        <div className="segments" role="group" aria-label="Unit">
+          {UNITS.map((option) => (
+            <button key={option} type="button" aria-pressed={unit === option} onClick={() => setUnit(option)}>
+              {option === "g" ? "Grams" : "Millilitres"}
+            </button>
+          ))}
+        </div>
         <p className="muted">Leave a value empty if the label doesn't show it.</p>
         <div className="field-grid">
           <NumberField label="Energy in kcal" autoFocus={initial.name !== "" && initial.kcal === ""} {...bind("kcal")} />

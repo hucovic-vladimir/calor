@@ -27,9 +27,7 @@ export function LogFood({ foodRef, day, dayLabel, catalog, usage }: Props) {
       <main>
         {food && usage ? (
           <AmountForm
-            name={food.name}
-            brand={food.brand}
-            per100={food.per100}
+            food={food}
             initialAmount={previous?.lastAmount ?? 100}
             onSubmit={async (amount) => {
               await addEntry(food, amount, day);

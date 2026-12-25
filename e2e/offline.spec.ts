@@ -35,7 +35,7 @@ test("scans with no server at all", async ({ page }) => {
   await expect(page.getByText("Ready to use offline")).toBeVisible();
   await server.stop();
   await page.goto(`${server.url}/scan`);
-  await expect(page.getByLabel("Amount in g or ml")).toBeVisible();
+  await expect(page.getByLabel(/^Amount in/)).toBeVisible();
 });
 
 test("offers a new version, and never reloads a window where something is being entered", async ({ context }) => {
@@ -49,7 +49,7 @@ test("offers a new version, and never reloads a window where something is being 
   await other.getByRole("button", { name: "Add food" }).click();
   await other.getByRole("searchbox").fill("banan");
   await other.getByRole("list", { name: "Results" }).getByRole("button", { name: "Banán" }).first().click();
-  await other.getByLabel("Amount in g or ml").fill("77");
+  await other.getByLabel(/^Amount in/).fill("77");
   const mark = (target: Page) => target.evaluate(() => void ((window as any).notReloaded = true));
   const marked = (target: Page) => target.evaluate(() => (window as any).notReloaded === true);
   await mark(page);
@@ -69,7 +69,7 @@ test("offers a new version, and never reloads a window where something is being 
   // The other window has kept what was typed. It reloads after saving.
   await other.waitForTimeout(500);
   expect(await marked(other)).toBe(true);
-  await expect(other.getByLabel("Amount in g or ml")).toHaveValue("77");
+  await expect(other.getByLabel(/^Amount in/)).toHaveValue("77");
   await other.getByRole("button", { name: "Save" }).click();
   await expect.poll(() => marked(other).catch(() => true)).toBe(false);
   await expect(other.getByRole("list", { name: "Entries" })).toContainText("77 g");

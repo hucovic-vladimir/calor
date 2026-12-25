@@ -6,15 +6,17 @@ import {
   type NutrientProblem,
   type RawNutrients,
 } from "../src/foods/clean.ts";
-import type { FoodRow } from "../src/foods/food-file.ts";
+import { measureToColumns, type FoodRow } from "../src/foods/food-file.ts";
+import { readPortions, type RawPortions } from "../src/foods/portions.ts";
 
 /** A product as exported by DuckDB. Every value is still the raw text. */
-export type RawProduct = RawNutrients & {
-  code: string | null;
-  name: string | null;
-  brand: string | null;
-  modified: string | null;
-};
+export type RawProduct = RawNutrients &
+  RawPortions & {
+    code: string | null;
+    name: string | null;
+    brand: string | null;
+    modified: string | null;
+  };
 
 export type DropReason = "no barcode" | "no name" | NutrientProblem | "duplicate barcode";
 
@@ -68,7 +70,8 @@ export function cleanProducts(products: RawProduct[]): CleanResult {
     if (nutrients.kjEnteredAsKcal !== null) {
       kjEnteredAsKcal.push({ name, before: nutrients.kjEnteredAsKcal, after: kcal });
     }
-    byCode.set(code, { modified, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat] });
+    const measure = measureToColumns(readPortions(product));
+    byCode.set(code, { modified, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat, ...measure] });
   }
 
   const rows = [...byCode.values()].map((entry) => entry.row).sort((a, b) => (a[0] < b[0] ? -1 : 1));

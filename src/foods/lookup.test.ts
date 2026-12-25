@@ -14,7 +14,21 @@ describe("readProduct", () => {
       name: "Tvaroh & med",
       brand: "Olma, Madeta",
       per100: { kcal: 123.4, protein: 9.1, carbs: null, fat: 0 },
+      measure: {},
     });
+  });
+  it("reads the sizes", () => {
+    const sizes = { quantity: "4 x 125 g", serving_size: "1 pot (30 g)", categories_tags: ["en:yogurts"] };
+    expect(readProduct(answer({}, sizes))).toHaveProperty("measure", {
+      unit: "g",
+      portions: [
+        { kind: "package", amount: 500 },
+        { kind: "piece", amount: 125 },
+        { kind: "serving", amount: 30 },
+      ],
+    });
+    const iceCream = { quantity: "900 ml", categories_tags: ["en:desserts", "en:ice-creams"] };
+    expect(readProduct(answer({}, iceCream))).toHaveProperty("measure", {});
   });
   it("applies the same rules as the food list", () => {
     const kcal = (nutriments: object) => {

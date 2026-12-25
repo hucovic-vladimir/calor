@@ -1,16 +1,19 @@
-import { parseDecimal } from "../numbers.ts";
+import { parseAmount, parseDecimal } from "../numbers.ts";
 import { MACROS, MAX_KCAL, MAX_MACRO, type Macro } from "../nutrition.ts";
 import type { Nutrients } from "../types.ts";
 
-export type FoodFields = Record<"name" | "brand" | "kcal" | Macro, string>;
+export type FoodFields = Record<"name" | "brand" | "package" | "kcal" | Macro, string>;
 export type FoodErrors = Partial<Record<keyof FoodFields, string>>;
-export type ParsedFood = { name: string; brand: string | null; per100: Nutrients };
+export type ParsedFood = { name: string; brand: string | null; packageSize: number | null; per100: Nutrients };
 
 /** Checks the "add manually" form. An empty macro stays unknown; it never becomes 0. */
 export function parseFoodFields(fields: FoodFields): { food: ParsedFood } | { errors: FoodErrors } {
   const errors: FoodErrors = {};
   const name = fields.name.trim();
   if (!name) errors.name = "Enter a name.";
+
+  const packageSize = parseAmount(fields.package);
+  if (packageSize === null && fields.package.trim() !== "") errors.package = "Enter a number above 0, or leave empty.";
 
   const kcal = parseDecimal(fields.kcal);
   if (fields.kcal.trim() === "") errors.kcal = "Enter the calories.";
@@ -27,5 +30,5 @@ export function parseFoodFields(fields: FoodFields): { food: ParsedFood } | { er
   }
 
   if (kcal === null || Object.keys(errors).length > 0) return { errors };
-  return { food: { name, brand: fields.brand.trim() || null, per100: { kcal, ...macros } } };
+  return { food: { name, brand: fields.brand.trim() || null, packageSize, per100: { kcal, ...macros } } };
 }

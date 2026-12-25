@@ -47,7 +47,7 @@ test("adds a food by hand, logs it and finds it again", async ({ page }) => {
   await page.getByLabel("Protein in g").fill("9");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await page.getByLabel("Amount in g or ml").fill("200");
+  await page.getByLabel(/^Amount in/).fill("200");
   await expect(page.getByTestId("preview")).toContainText("241 kcal");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("total-kcal")).toHaveText("241 kcal");
