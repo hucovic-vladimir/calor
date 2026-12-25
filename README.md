@@ -14,7 +14,7 @@ A personal calorie and macro tracker for foods sold in Czechia. It is a web app 
 | `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
 | `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
-| `npm run build:photos` | Download and shrink a front photo for each product. Only fetches new ones; add `-- --refresh` after refreshing the food list |
+| `npm run build:photos` | Download and shrink a front photo for each product. Normally run on GitHub, see [Photos](#photos) |
 | `npm run upload:photos` | Upload new photos to Azure Storage. Needs an upload key, see `scripts/upload-photos.ts` |
 | `npm run build:icons` | Rebuild the PNG icons after editing `public/icons/icon.svg` |
 
@@ -54,7 +54,7 @@ Package, piece and serving sizes are read from the label text in `src/foods/port
 
 Photos are in the Azure Storage account `calorphotos`, not in this repository, because there are too many for Azure Static Web Apps. Each product has a 144 px square and a copy of up to 400 px, named `<barcode>.<photo number>.webp`. A newer photo gets a new name, so phones can keep the old ones forever. `data/photos.json` holds the numbers, and `build:foods` copies them into `foods.json`.
 
-Making and uploading them takes about 1 GB of traffic. The "Photos" workflow does it on GitHub instead: push a branch named `photos`, then merge it when the workflow has finished.
+Making and uploading them takes about 8.5 GB of traffic, so the "Photos" workflow does it on GitHub. After refreshing the food list, push a branch named `photos`, then merge it when the workflow has finished.
 
 Upload before pushing a new `foods.json`, or the app will ask for photos that aren't there yet. It shows a placeholder for those.
 

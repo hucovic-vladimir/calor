@@ -2,20 +2,24 @@
  * Downloads a front photo for each product in public/data/foods.json and makes
  * a small and a large copy of it.
  *
- *   npm run build:photos               only photos that are new since the last run
- *   npm run build:photos -- --refresh  check Open Food Facts for newer photos first
+ *   npm run build:photos -- --refresh  get the list of photos first (downloads 8 GB)
+ *   npm run build:photos               continue with the list from the last run
+ *
+ * Better run on GitHub, with the workflow in .github/workflows/photos.yml.
  *
  * The copies go to data/raw/photos/, which git ignores. Upload them with
  * `npm run upload:photos`. The photo numbers go to data/photos.json and foods.json.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { chromium, type Page } from "@playwright/test";
 import { serializeFoodFile, withPhotos, type FoodFile, type PhotoNumbers } from "../src/foods/food-file.ts";
+import { download } from "./download.ts";
 import { runDuckDb } from "./duckdb.ts";
 import { archiveUrl, chooseFrontPhoto, type FrontPhoto } from "./photos.ts";
 
-const DATASET = "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet";
+const DATASET_URL = "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet";
 const DIR = "data/raw/photos";
+const DATASET_FILE = `${DIR}/food.parquet`;
 const INDEX_FILE = `${DIR}/index.json`;
 const FOODS_FILE = "public/data/foods.json";
 const NUMBERS_FILE = "data/photos.json";
@@ -24,22 +28,26 @@ const ATTEMPTS = 4;
 
 for (const folder of ["original", "small", "large"]) mkdirSync(`${DIR}/${folder}`, { recursive: true });
 
-if (process.argv.includes("--refresh") || !existsSync(INDEX_FILE)) {
-  console.log("Reading the list of photos (about 400 MB)...");
+if (process.argv.includes("--refresh")) {
+  // As one file, because reading it in parts takes more requests than the host allows.
+  if (!existsSync(DATASET_FILE)) await download(DATASET_URL, DATASET_FILE);
   runDuckDb(`
-    INSTALL httpfs; LOAD httpfs;
-    SET threads = 32; -- Mostly waiting for the network, so more than the number of cores.
-    SET http_retries = 20; SET http_retry_wait_ms = 1000; SET http_timeout = 120;
     COPY (
       SELECT code, list_transform(
         list_filter(images, lambda x: x.key LIKE 'front%'),
         lambda x: {key: x.key, imgid: x.imgid, uploaded: x.uploaded_t}
       ) AS photos
-      FROM read_parquet('${DATASET}')
+      FROM read_parquet('${DATASET_FILE}')
       WHERE list_contains(countries_tags, 'en:czech-republic')
     ) TO '${INDEX_FILE}.part' (FORMAT json, ARRAY true);
   `);
   renameSync(`${INDEX_FILE}.part`, INDEX_FILE);
+  rmSync(DATASET_FILE);
+} else if (!existsSync(INDEX_FILE)) {
+  throw new Error(
+    "There is no list of photos yet, and making it downloads 8 GB. " +
+      "Run the Photos workflow on GitHub instead, or pass --refresh to do it here.",
+  );
 }
 
 const index = new Map(

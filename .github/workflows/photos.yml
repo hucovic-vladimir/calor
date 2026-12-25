@@ -1,4 +1,4 @@
-# Downloads, shrinks and uploads the product photos, about 1 GB of traffic.
+# Downloads, shrinks and uploads the product photos, about 8.5 GB of traffic.
 # Run it on a branch: it commits the photo numbers there, for you to merge.
 # Needs the secret PHOTOS_UPLOAD_URL, see scripts/upload-photos.ts.
 name: Photos
@@ -37,7 +37,7 @@ jobs:
           mkdir "$RUNNER_TEMP/duckdb"
           tar -xzf "$RUNNER_TEMP/duckdb.tar.gz" -C "$RUNNER_TEMP/duckdb"
           dirname "$(find "$RUNNER_TEMP/duckdb" -name duckdb -type f | head -1)" >> "$GITHUB_PATH"
-      - run: npm run build:photos
+      - run: npm run build:photos -- --refresh
       - name: Upload the photos
         run: node scripts/upload-photos.ts
         env:
