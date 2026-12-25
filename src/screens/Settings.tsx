@@ -1,17 +1,32 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { BackupData } from "../backup.ts";
+import { BackupSection } from "../components/BackupSection.tsx";
 import { NumberField } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import type { Catalog } from "../foods/catalog.ts";
 import { parseAmount } from "../numbers.ts";
+import { useOffline } from "../offline.ts";
 import { openScreen, path } from "../router.ts";
 import { saveGoal } from "../storage/index.ts";
 import type { Goals, UserFood } from "../types.ts";
 
-type Props = { goals: Goals | undefined; userFoods: UserFood[] | undefined; catalog: Catalog };
+const OFFLINE_TEXT = {
+  ready: "Ready. Searching and logging work without a connection.",
+  preparing: "Not ready yet. Keep the app open for a moment while you're online.",
+  unsupported: "This browser can't store the app for offline use.",
+};
 
-export function Settings({ goals, userFoods, catalog }: Props) {
+type Props = {
+  goals: Goals | undefined;
+  userFoods: UserFood[] | undefined;
+  catalog: Catalog;
+  onImported: (message: string, previous: BackupData) => void;
+};
+
+export function Settings({ goals, userFoods, catalog, onImported }: Props) {
   const { shipped } = catalog;
+  const { status } = useOffline();
   return (
     <>
       <header className="screen-header">
@@ -44,6 +59,13 @@ export function Settings({ goals, userFoods, catalog }: Props) {
           </div>
         </section>
 
+        <BackupSection onImported={onImported} />
+
+        <section aria-labelledby="offline-heading">
+          <h2 id="offline-heading">Offline use</h2>
+          <p data-testid="offline-status">{OFFLINE_TEXT[status]}</p>
+        </section>
+
         <section aria-labelledby="food-list-heading">
           <h2 id="food-list-heading">Food list</h2>
           {shipped && (
@@ -67,8 +89,17 @@ export function Settings({ goals, userFoods, catalog }: Props) {
 }
 
 function GoalField({ label, goalKey, goals }: { label: string; goalKey: keyof Goals; goals: Goals }) {
-  const [text, setText] = useState(() => String(goals[goalKey] ?? ""));
+  const saved = String(goals[goalKey] ?? "");
+  const [text, setText] = useState(saved);
   const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  // Shows a goal changed by an import, but never overwrites what's being typed.
+  useEffect(() => {
+    if (document.activeElement === input.current) return;
+    setText(saved);
+    setError(null);
+  }, [saved]);
 
   async function change(value: string) {
     setText(value);
@@ -85,7 +116,7 @@ function GoalField({ label, goalKey, goals }: { label: string; goalKey: keyof Go
     }
   }
 
-  return <NumberField label={label} value={text} error={error} onValueChange={change} />;
+  return <NumberField ref={input} label={label} value={text} error={error} onValueChange={change} />;
 }
 
 function ExternalLink({ href, children }: { href: string; children: string }) {

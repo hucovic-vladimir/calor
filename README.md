@@ -14,6 +14,7 @@ A personal calorie and macro tracker for foods sold in Czechia. It is a web app 
 | `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
 | `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
+| `npm run build:icons` | Rebuild the PNG icons after editing `public/icons/icon.svg` |
 
 The two data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
 
@@ -24,6 +25,10 @@ The two data scripts need DuckDB (`brew install duckdb`) and run on a developmen
 - `src/foods/`: the shipped food lists, search, and suggestions.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
 - `src/router.ts`: screens and the back gesture.
+- `src/offline.ts`: the service worker, the offline copy, and updates. It is not active in `npm run dev`; use `npm run build` and `npm run preview`.
+- `src/backup.ts`: the export format and the checks on imported files.
+
+A new version never takes over by itself. The app offers an update on the Today, History and Settings screens, and a window with an open form reloads only after the form is closed.
 
 ## Food data
 

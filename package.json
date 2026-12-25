@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "build:foods": "node scripts/build-foods.ts",
-    "build:staples": "node scripts/build-staples.ts"
+    "build:staples": "node scripts/build-staples.ts",
+    "build:icons": "node scripts/build-icons.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -24,7 +25,9 @@
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^4.1.12"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^4.1.12",
+    "workbox-window": "^7.4.1"
   },
   "dependencies": {
     "dexie": "^4.4.7",

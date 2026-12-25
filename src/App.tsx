@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Toast } from "./components/Toast.tsx";
 import { formatDay, isDay, useToday } from "./dates.ts";
 import { useCatalog } from "./foods/catalog.ts";
+import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offline.ts";
 import { useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
@@ -10,12 +12,12 @@ import { LogFood } from "./screens/LogFood.tsx";
 import { MyFoods } from "./screens/MyFoods.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Today } from "./screens/Today.tsx";
-import { restoreEntry, restoreUserFood, useFoodUsage, useGoals, useUserFoods } from "./storage/index.ts";
+import { importData, restoreEntry, restoreUserFood, useFoodUsage, useGoals, useUserFoods } from "./storage/index.ts";
 
 const UNDO_SECONDS = 10;
 const TABS = ["/", "/history", "/settings"];
 
-type Deleted = { name: string; restore: () => Promise<void> };
+type Undoable = { id: number; message: ReactNode; undo: () => Promise<void> };
 
 export function App() {
   const url = useLocation();
@@ -24,15 +26,29 @@ export function App() {
   const goals = useGoals();
   const userFoods = useUserFoods();
   const catalog = useCatalog(userFoods);
+  const offline = useOffline();
   // Kept here so that going back from a food returns to the same results.
   const [query, setQuery] = useState("");
-  const [deleted, setDeleted] = useState<Deleted | null>(null);
-  const clearDeleted = useCallback(() => setDeleted(null), []);
+  const [undoable, setUndoable] = useState<Undoable | null>(null);
+  const clearUndoable = useCallback(() => setUndoable(null), []);
 
+  // Nothing unsaved is on a tab screen. Goals are saved as they are typed.
   const onTab = TABS.includes(url.pathname);
   useEffect(() => {
     if (onTab) setQuery("");
   }, [onTab]);
+  useEffect(() => {
+    if (offline.reloadNeeded && onTab && !undoable) window.location.reload();
+  }, [offline.reloadNeeded, onTab, undoable]);
+
+  // A new id for each one restarts the countdown.
+  const offerUndo = (message: ReactNode, undo: () => Promise<void>) =>
+    setUndoable((current) => ({ id: (current?.id ?? 0) + 1, message, undo }));
+  const deletedMessage = (name: string) => (
+    <>
+      Deleted <span lang="cs">{name}</span>
+    </>
+  );
 
   const param = (name: string) => url.searchParams.get(name);
   const dayParam = param("day");
@@ -51,7 +67,7 @@ export function App() {
         return (
           <EditEntry
             id={param("id") ?? ""}
-            onDeleted={(entry) => setDeleted({ name: entry.name, restore: () => restoreEntry(entry) })}
+            onDeleted={(entry) => offerUndo(deletedMessage(entry.name), () => restoreEntry(entry))}
           />
         );
       case "/food": {
@@ -61,7 +77,7 @@ export function App() {
         return (
           <EditFood
             food={userFoods.find((food) => food.id === id)}
-            onDeleted={(food) => setDeleted({ name: food.name, restore: () => restoreUserFood(food) })}
+            onDeleted={(food) => offerUndo(deletedMessage(food.name), () => restoreUserFood(food))}
           />
         );
       }
@@ -70,7 +86,12 @@ export function App() {
       case "/history":
         return <History today={today} range={param("days")} goals={goals} />;
       case "/settings":
-        return <Settings {...{ goals, userFoods, catalog }} />;
+        return (
+          <Settings
+            {...{ goals, userFoods, catalog }}
+            onImported={(message, previous) => offerUndo(message, () => importData(previous, "replace"))}
+          />
+        );
       default:
         return <Today day={day ?? today} today={today} goals={goals} />;
     }
@@ -79,37 +100,35 @@ export function App() {
   return (
     <div className="app">
       {screen()}
-      <UndoDelete deleted={deleted} onDone={clearDeleted} />
-    </div>
-  );
-}
-
-function UndoDelete({ deleted, onDone }: { deleted: Deleted | null; onDone: () => void }) {
-  useEffect(() => {
-    if (!deleted) return;
-    const timer = setTimeout(onDone, UNDO_SECONDS * 1000);
-    return () => clearTimeout(timer);
-  }, [deleted, onDone]);
-
-  // The status element always exists, so screen readers announce what appears in it.
-  return (
-    <div className="toast-area" role="status">
-      {deleted && (
-        <div className="toast">
-          <span>
-            Deleted <span lang="cs">{deleted.name}</span>
-          </span>
-          <button
-            type="button"
-            onClick={async () => {
-              await deleted.restore();
-              onDone();
-            }}
+      {/* Always present, so screen readers announce what appears in it. */}
+      <div className="toast-area" role="status">
+        {undoable && (
+          <Toast
+            key={undoable.id}
+            seconds={UNDO_SECONDS}
+            onTimeout={clearUndoable}
+            actions={[{ label: "Undo", onClick: () => void undoable.undo().then(clearUndoable) }]}
           >
-            Undo
-          </button>
-        </div>
-      )}
+            {undoable.message}
+          </Toast>
+        )}
+        {offline.justReady && (
+          <Toast seconds={6} onTimeout={dismissReady}>
+            Ready to use offline
+          </Toast>
+        )}
+        {/* Only where nothing is being entered, because updating reloads the app. */}
+        {offline.updateAvailable && onTab && (
+          <Toast
+            actions={[
+              { label: "Later", onClick: dismissUpdate },
+              { label: "Update", onClick: installUpdate },
+            ]}
+          >
+            New version available
+          </Toast>
+        )}
+      </div>
     </div>
   );
 }

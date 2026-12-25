@@ -11,6 +11,8 @@ export default defineConfig({
     timezoneId: "Europe/Prague",
     locale: "cs-CZ",
     trace: "retain-on-failure",
+    // Off by default, because a service worker would answer requests that tests replace.
+    serviceWorkers: "block",
   },
   projects: [
     { name: "iphone", use: devices["iPhone 15"] },

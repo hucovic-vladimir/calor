@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { BackupError, mergeBackup, parseBackup, serializeBackup, type BackupData } from "./backup.ts";
+import type { LogEntry, UserFood } from "./types.ts";
+
+const per100 = { kcal: 250, protein: 9, carbs: null, fat: 0 };
+const entry = (id: string, updatedAt = "2026-12-24T10:00:00.000Z", amount = 40): LogEntry => ({
+  id,
+  date: "2026-12-24",
+  createdAt: "2026-12-24T10:00:00.000Z",
+  updatedAt,
+  foodRef: "off:8590000000001",
+  name: "Rohlík",
+  brand: null,
+  amount,
+  per100,
+});
+const food: UserFood = {
+  id: "f1",
+  code: null,
+  name: "Guláš",
+  brand: "Doma",
+  per100,
+  source: "manual",
+  updatedAt: "2026-12-24T10:00:00.000Z",
+};
+const data: BackupData = {
+  entries: [entry("a"), entry("b")],
+  userFoods: [food],
+  goals: { kcal: 2000, protein: null, carbs: null, fat: null },
+};
+const exported = () => JSON.parse(serializeBackup(data, new Date("2026-12-25T08:00:00Z")));
+
+describe("export and import", () => {
+  it("brings back exactly what was exported", () => {
+    expect(parseBackup(JSON.stringify(exported()))).toEqual({ ...data, exportedAt: "2026-12-25T08:00:00.000Z" });
+  });
+
+  it("refuses files that aren't exports", () => {
+    for (const text of ["", "hello", "[]", "null", "{}", '{"app":"other","formatVersion":1}']) {
+      expect(() => parseBackup(text), text).toThrow("isn't a Calor export");
+    }
+  });
+
+  it("refuses a file from a newer version", () => {
+    expect(() => parseBackup(JSON.stringify({ ...exported(), formatVersion: 2 }))).toThrow("newer version");
+  });
+
+  it("refuses the whole file when any part is wrong, and says which", () => {
+    const damage: [string, (file: any) => void][] = [
+      ["entry 2, amount", (file) => (file.entries[1].amount = "40")],
+      ["entry 1, amount", (file) => (file.entries[0].amount = 0)],
+      ["entry 1, date", (file) => (file.entries[0].date = "2026-02-30")],
+      ["entry 1, name", (file) => delete file.entries[0].name],
+      ["entry 1, kcal", (file) => (file.entries[0].per100.kcal = null)],
+      ["entry 1, carbs", (file) => delete file.entries[0].per100.carbs],
+      ["entry 2 is repeated", (file) => (file.entries[1].id = "a")],
+      ["entry 1", (file) => (file.entries[0] = null)],
+      ["entry list", (file) => delete file.entries],
+      ["food 1, source", (file) => (file.userFoods[0].source = "web")],
+      ["food 1, protein", (file) => (file.userFoods[0].per100.protein = -1)],
+      ["kcal goal", (file) => (file.goals.kcal = -5)],
+      ["goals", (file) => (file.goals = null)],
+      ["export date", (file) => (file.exportedAt = "yesterday")],
+    ];
+    for (const [where, change] of damage) {
+      const file = exported();
+      change(file);
+      const read = () => parseBackup(JSON.stringify(file));
+      expect(read, where).toThrow(BackupError);
+      expect(read, where).toThrow(`(${where})`);
+    }
+  });
+
+  it("drops fields it doesn't know", () => {
+    const file = exported();
+    file.entries[0].extra = "x";
+    expect(parseBackup(JSON.stringify(file)).entries[0]).toEqual(entry("a"));
+  });
+});
+
+describe("mergeBackup", () => {
+  it("adds new items and keeps whichever copy changed last", () => {
+    const current = { ...data, entries: [entry("a", "2026-12-24T12:00:00Z", 1), entry("b", "2026-12-24T12:00:00Z", 2)] };
+    const incoming = {
+      ...data,
+      entries: [entry("a", "2026-12-24T11:00:00Z", 10), entry("b", "2026-12-24T13:00:00Z", 20), entry("c")],
+    };
+    expect(mergeBackup(current, incoming).entries.map((item) => [item.id, item.amount])).toEqual([
+      ["a", 1],
+      ["b", 20],
+      ["c", 40],
+    ]);
+  });
+
+  it("keeps goals set on the device and fills in the others", () => {
+    const current = { ...data, goals: { kcal: 1800, protein: null, carbs: null, fat: null } };
+    const incoming = { ...data, goals: { kcal: 2500, protein: 120, carbs: null, fat: null } };
+    expect(mergeBackup(current, incoming).goals).toEqual({ kcal: 1800, protein: 120, carbs: null, fat: null });
+  });
+});

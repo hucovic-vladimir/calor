@@ -1,0 +1,152 @@
+import { isDay } from "./dates.ts";
+import type { Goals, LogEntry, Nutrients, UserFood } from "./types.ts";
+
+/** Increase when the format changes, and keep reading the older ones. */
+const FORMAT_VERSION = 1;
+
+export type BackupData = { entries: LogEntry[]; userFoods: UserFood[]; goals: Goals };
+export type Backup = BackupData & { exportedAt: string };
+export type ImportMode = "merge" | "replace";
+
+export function serializeBackup(data: BackupData, exportedAt: Date): string {
+  const { entries, userFoods, goals } = data;
+  return JSON.stringify(
+    { app: "calor", formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString(), entries, userFoods, goals },
+    null,
+    1,
+  );
+}
+
+/** A problem with the chosen file. The message is shown to the user. */
+export class BackupError extends Error {}
+
+/**
+ * Reads a whole export file, or throws a BackupError. Only known fields are
+ * kept, so nothing unexpected from the file can reach the database.
+ */
+export function parseBackup(text: string): Backup {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new BackupError("This file isn't a Calor export.");
+  }
+  if (!isObject(file) || file.app !== "calor" || typeof file.formatVersion !== "number") {
+    throw new BackupError("This file isn't a Calor export.");
+  }
+  if (file.formatVersion > FORMAT_VERSION) {
+    throw new BackupError("This file comes from a newer version of Calor. Update the app, then try again.");
+  }
+  return {
+    exportedAt: check(file.exportedAt, isTimestamp, "export date"),
+    entries: readList(file.entries, "entry", readEntry),
+    userFoods: readList(file.userFoods, "food", readUserFood),
+    goals: readGoals(file.goals),
+  };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+const isTimestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+const isDayText = (value: unknown): value is string => typeof value === "string" && isDay(value);
+const isZeroOrMore = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isAboveZero = (value: unknown): value is number => isZeroOrMore(value) && value > 0;
+const isZeroOrMoreOrNull = (value: unknown): value is number | null => value === null || isZeroOrMore(value);
+const isAboveZeroOrNull = (value: unknown): value is number | null => value === null || isAboveZero(value);
+const isSource = (value: unknown): value is UserFood["source"] => value === "manual" || value === "off";
+
+function check<T>(value: unknown, isValid: (value: unknown) => value is T, what: string): T {
+  if (!isValid(value)) throw new BackupError(`This file is damaged (${what}), so nothing was imported.`);
+  return value;
+}
+
+function readList<T extends { id: string }>(
+  value: unknown,
+  kind: string,
+  read: (item: Record<string, unknown>, where: string) => T,
+): T[] {
+  const list = check(value, Array.isArray, `${kind} list`) as unknown[];
+  const ids = new Set<string>();
+  return list.map((item, index) => {
+    const where = `${kind} ${index + 1}`;
+    const result = read(check(item, isObject, where), where);
+    if (ids.has(result.id)) throw new BackupError(`This file is damaged (${where} is repeated), so nothing was imported.`);
+    ids.add(result.id);
+    return result;
+  });
+}
+
+function readEntry(item: Record<string, unknown>, where: string): LogEntry {
+  return {
+    id: check(item.id, isText, `${where}, id`),
+    date: check(item.date, isDayText, `${where}, date`),
+    createdAt: check(item.createdAt, isTimestamp, `${where}, time added`),
+    updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
+    foodRef: check(item.foodRef, isText, `${where}, food`),
+    name: check(item.name, isText, `${where}, name`),
+    brand: check(item.brand, isTextOrNull, `${where}, brand`),
+    amount: check(item.amount, isAboveZero, `${where}, amount`),
+    per100: readNutrients(item.per100, where),
+  };
+}
+
+function readUserFood(item: Record<string, unknown>, where: string): UserFood {
+  return {
+    id: check(item.id, isText, `${where}, id`),
+    code: check(item.code, isTextOrNull, `${where}, barcode`),
+    name: check(item.name, isText, `${where}, name`),
+    brand: check(item.brand, isTextOrNull, `${where}, brand`),
+    per100: readNutrients(item.per100, where),
+    source: check(item.source, isSource, `${where}, source`),
+    updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
+  };
+}
+
+function readNutrients(value: unknown, where: string): Nutrients {
+  const nutrients = check(value, isObject, `${where}, nutrients`);
+  return {
+    kcal: check(nutrients.kcal, isZeroOrMore, `${where}, kcal`),
+    protein: check(nutrients.protein, isZeroOrMoreOrNull, `${where}, protein`),
+    carbs: check(nutrients.carbs, isZeroOrMoreOrNull, `${where}, carbs`),
+    fat: check(nutrients.fat, isZeroOrMoreOrNull, `${where}, fat`),
+  };
+}
+
+function readGoals(value: unknown): Goals {
+  const goals = check(value, isObject, "goals");
+  return {
+    kcal: check(goals.kcal, isAboveZeroOrNull, "kcal goal"),
+    protein: check(goals.protein, isAboveZeroOrNull, "protein goal"),
+    carbs: check(goals.carbs, isAboveZeroOrNull, "carbs goal"),
+    fat: check(goals.fat, isAboveZeroOrNull, "fat goal"),
+  };
+}
+
+/**
+ * Combines a backup with what's on the device, matching by id. When both have
+ * an item, the one changed last wins. Goals set on the device are kept.
+ */
+export function mergeBackup(current: BackupData, incoming: BackupData): BackupData {
+  return {
+    entries: mergeById(current.entries, incoming.entries),
+    userFoods: mergeById(current.userFoods, incoming.userFoods),
+    goals: {
+      kcal: current.goals.kcal ?? incoming.goals.kcal,
+      protein: current.goals.protein ?? incoming.goals.protein,
+      carbs: current.goals.carbs ?? incoming.goals.carbs,
+      fat: current.goals.fat ?? incoming.goals.fat,
+    },
+  };
+}
+
+function mergeById<T extends { id: string; updatedAt: string }>(current: T[], incoming: T[]): T[] {
+  const merged = new Map(current.map((item) => [item.id, item]));
+  for (const item of incoming) {
+    const existing = merged.get(item.id);
+    if (!existing || Date.parse(item.updatedAt) > Date.parse(existing.updatedAt)) merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}

@@ -30,6 +30,11 @@ export function formatDay(day: string): string {
   return `${weekday} ${rest}`;
 }
 
+/** For example "24 December 2026". */
+export function formatFullDate(day: string): string {
+  return middayOf(day).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
 /** For example "24 Dec". */
 export function formatShortDay(day: string): string {
   return middayOf(day).toLocaleDateString("en-GB", { day: "numeric", month: "short" });

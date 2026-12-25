@@ -1,4 +1,5 @@
 import { Icon } from "../components/Icon.tsx";
+import { InstallNote } from "../components/InstallNote.tsx";
 import { Meter } from "../components/Meter.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import { addDays, formatDay, relativeDay } from "../dates.ts";
@@ -30,7 +31,10 @@ export function Today({ day, today, goals }: Props) {
       </header>
 
       {/* Keyed by day, so one day's entries never show under another date. */}
-      <main>{goals && <DayLog key={day} day={day} goals={goals} />}</main>
+      <main>
+        <InstallNote />
+        {goals && <DayLog key={day} day={day} goals={goals} />}
+      </main>
 
       <TabBar current={day === today ? "today" : null} day={day === today ? null : day} />
     </>

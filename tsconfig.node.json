@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["node", "vite/client"] },
+  "compilerOptions": { "types": ["node", "vite/client", "vite-plugin-pwa/client"] },
   "include": ["scripts", "e2e", "src/**/*.test.ts", "*.config.ts"],
   "exclude": []
 }

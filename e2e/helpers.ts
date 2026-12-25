@@ -18,7 +18,7 @@ export async function useFoods(page: Page, foods: FoodRow[] = FOODS): Promise<vo
 export async function logFood(page: Page, query: string, name: string, amount: string): Promise<void> {
   await page.getByRole("button", { name: "Add food" }).click();
   await page.getByRole("searchbox", { name: "Search foods" }).fill(query);
-  await page.getByRole("list", { name: "Results" }).getByRole("button", { name }).click();
+  await page.getByRole("list", { name: "Results" }).getByRole("button", { name }).first().click();
   await page.getByLabel("Amount in g or ml").fill(amount);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("list", { name: "Entries" }).getByRole("button", { name }).first()).toBeVisible();

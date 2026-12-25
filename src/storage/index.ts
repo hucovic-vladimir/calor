@@ -3,6 +3,7 @@
  * may import Dexie, so that sync can be added here later.
  */
 import { useLiveQuery } from "dexie-react-hooks";
+import { mergeBackup, type BackupData, type ImportMode } from "../backup.ts";
 import { localDay } from "../dates.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
 import type { Food, Goals, LogEntry, UserFood } from "../types.ts";
@@ -22,9 +23,12 @@ export async function addEntry(food: Food, amount: number, day: string | null): 
     amount,
     per100: { ...food.per100 },
   });
-  // Ask the browser not to clear the data when space runs low. Not awaited:
-  // the entry is saved whatever the answer is.
-  if ((await db.entries.count()) === 1) void navigator.storage?.persist?.().catch(() => false);
+  if ((await db.entries.count()) === 1) requestPersistence();
+}
+
+/** Asks the browser not to clear the data when space runs low. The data is saved whatever the answer is. */
+function requestPersistence(): void {
+  void navigator.storage?.persist?.().catch(() => false);
 }
 
 export async function updateEntryAmount(id: string, amount: number): Promise<void> {
@@ -98,6 +102,52 @@ const NO_GOALS: Goals = { kcal: null, protein: null, carbs: null, fat: null };
 
 async function readGoals(): Promise<Goals> {
   return ((await db.settings.get("goals"))?.value as Goals | undefined) ?? NO_GOALS;
+}
+
+async function readBackupData(): Promise<BackupData> {
+  const [entries, userFoods, goals] = await Promise.all([db.entries.toArray(), db.userFoods.toArray(), readGoals()]);
+  return { entries, userFoods, goals };
+}
+
+/** Everything an export contains. `undefined` while loading. */
+export function useBackupData(): BackupData | undefined {
+  return useLiveQuery(() => db.transaction("r", db.entries, db.userFoods, db.settings, readBackupData));
+}
+
+/** All or nothing: if any part fails, the whole transaction is rolled back. */
+export async function importData(incoming: BackupData, mode: ImportMode): Promise<void> {
+  await db.transaction("rw", db.entries, db.userFoods, db.settings, async () => {
+    const next = mode === "merge" ? mergeBackup(await readBackupData(), incoming) : incoming;
+    if (mode === "replace") {
+      await db.entries.clear();
+      await db.userFoods.clear();
+    }
+    await db.entries.bulkPut(next.entries);
+    await db.userFoods.bulkPut(next.userFoods);
+    await db.settings.put({ key: "goals", value: next.goals });
+  });
+  requestPersistence();
+}
+
+export async function saveLastExport(date: Date): Promise<void> {
+  await db.settings.put({ key: "lastExport", value: date.toISOString() });
+}
+
+/** `undefined` while loading, `null` if nothing was ever exported from this device. */
+export function useLastExport(): Date | null | undefined {
+  return useLiveQuery(async () => {
+    const value = (await db.settings.get("lastExport"))?.value;
+    return typeof value === "string" ? new Date(value) : null;
+  });
+}
+
+export async function dismissInstallNote(): Promise<void> {
+  await db.settings.put({ key: "installNoteDismissed", value: true });
+}
+
+/** `undefined` while loading. */
+export function useInstallNoteDismissed(): boolean | undefined {
+  return useLiveQuery(async () => (await db.settings.get("installNoteDismissed"))?.value === true);
 }
 
 export async function saveGoal(key: keyof Goals, value: number | null): Promise<void> {

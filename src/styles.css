@@ -597,9 +597,34 @@ legend {
   min-width: 7rem;
 }
 
-/* Undo */
+/* Messages */
+
+.card {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding: 1rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+}
+
+.contents {
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+
+.button-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.button-row button {
+  flex: 1;
+}
 
 .toast-area {
+  display: grid;
+  gap: 0.5rem;
   position: fixed;
   inset-inline: 0;
   bottom: calc(var(--bar-height) + env(safe-area-inset-bottom));
@@ -614,11 +639,17 @@ legend {
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  min-height: 3.5rem;
   padding: 0.25rem 0.25rem 0.25rem 1rem;
   border-radius: 0.875rem;
   background: var(--toast);
   color: var(--on-toast);
   pointer-events: auto;
+}
+
+.toast-actions {
+  display: flex;
+  flex: none;
 }
 
 .toast button {
