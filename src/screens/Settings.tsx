@@ -78,7 +78,9 @@ export function Settings({ goals, userFoods, catalog, onImported }: Props) {
             Products come from <ExternalLink href="https://world.openfoodfacts.org">Open Food Facts</ExternalLink>. The
             product list is available under the{" "}
             <ExternalLink href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</ExternalLink>
-            . Everyday foods come from{" "}
+            . Product photos are by Open Food Facts contributors, under{" "}
+            <ExternalLink href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</ExternalLink>, resized.
+            Everyday foods come from{" "}
             <ExternalLink href="https://fdc.nal.usda.gov">USDA FoodData Central</ExternalLink>.
           </p>
         </section>

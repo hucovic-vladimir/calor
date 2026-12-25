@@ -71,7 +71,7 @@ export function cleanProducts(products: RawProduct[]): CleanResult {
       kjEnteredAsKcal.push({ name, before: nutrients.kjEnteredAsKcal, after: kcal });
     }
     const measure = measureToColumns(readPortions(product));
-    byCode.set(code, { modified, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat, ...measure] });
+    byCode.set(code, { modified, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat, null, ...measure] });
   }
 
   const rows = [...byCode.values()].map((entry) => entry.row).sort((a, b) => (a[0] < b[0] ? -1 : 1));

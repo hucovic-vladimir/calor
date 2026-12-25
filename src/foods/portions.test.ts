@@ -49,7 +49,7 @@ describe("readPortions", () => {
     for (const quantity of ["4 x 125 g", "1 l", "10 ks", "20 x 0,5 l"]) {
       for (const serving of ["30 g", "200 ml", "100 g", null]) {
         const measure = readPortions({ quantity, serving, categories: null });
-        const row: FoodRow = ["1", "a", null, 1, null, null, null, ...measureToColumns(measure)];
+        const row: FoodRow = ["1", "a", null, 1, null, null, null, 7, ...measureToColumns(measure)];
         expect(rowToMeasure(JSON.parse(JSON.stringify(row)) as FoodRow)).toEqual(measure);
       }
     }

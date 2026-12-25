@@ -1,0 +1,51 @@
+# Downloads, shrinks and uploads the product photos, about 1 GB of traffic.
+# Run it on a branch: it commits the photo numbers there, for you to merge.
+# Needs the secret PHOTOS_UPLOAD_URL, see scripts/upload-photos.ts.
+name: Photos
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [photos]
+
+concurrency:
+  group: photos
+  cancel-in-progress: false
+
+env:
+  DUCKDB_URL: https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-amd64.tar.gz
+  DUCKDB_SHA256: b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Install DuckDB
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/duckdb.tar.gz" "$DUCKDB_URL"
+          echo "$DUCKDB_SHA256  $RUNNER_TEMP/duckdb.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/duckdb"
+          tar -xzf "$RUNNER_TEMP/duckdb.tar.gz" -C "$RUNNER_TEMP/duckdb"
+          dirname "$(find "$RUNNER_TEMP/duckdb" -name duckdb -type f | head -1)" >> "$GITHUB_PATH"
+      - run: npm run build:photos
+      - name: Upload the photos
+        run: node scripts/upload-photos.ts
+        env:
+          PHOTOS_UPLOAD_URL: ${{ secrets.PHOTOS_UPLOAD_URL }}
+      - name: Commit the photo numbers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/photos.json public/data/foods.json
+          git diff --cached --quiet || git commit -m "Update photo numbers"
+          git push

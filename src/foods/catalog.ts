@@ -27,8 +27,9 @@ async function fetchFoods(path: string, prefix: "off" | "base"): Promise<{ file:
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
   const file = (await response.json()) as FoodFile;
   const foods = file.rows.map((row) => {
-    const [id, name, brand, kcal, protein, carbs, fat] = row;
-    return { ref: `${prefix}:${id}`, name, brand, per100: { kcal, protein, carbs, fat }, ...rowToMeasure(row) };
+    const [id, name, brand, kcal, protein, carbs, fat, photoNumber] = row;
+    const photo = typeof photoNumber === "number" ? `${id}.${photoNumber}` : undefined;
+    return { ref: `${prefix}:${id}`, name, brand, per100: { kcal, protein, carbs, fat }, photo, ...rowToMeasure(row) };
   });
   return { file, foods };
 }

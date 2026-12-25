@@ -23,6 +23,8 @@ export type Food = Measure & {
   name: string;
   brand: string | null;
   per100: Nutrients;
+  /** File name of its photo, without the ending. */
+  photo?: string | undefined;
 };
 
 /** Entered by hand or fetched by barcode. */

@@ -9,7 +9,7 @@ type Props = { id: string; catalog: Catalog; onDeleted: (entry: LogEntry) => voi
 
 export function EditEntry({ id, catalog, onDeleted }: Props) {
   const entry = useEntry(id);
-  // Sizes aren't stored with the entry, so they come from the food if it's still there.
+  // Sizes and photos aren't stored with the entry, so they come from the food if it's still there.
   const listed = entry ? catalog.foods.get(entry.foodRef) : undefined;
   return (
     <>
@@ -18,7 +18,7 @@ export function EditEntry({ id, catalog, onDeleted }: Props) {
         {entry === null && <p className="empty">This entry has been deleted.</p>}
         {entry && (
           <AmountForm
-            food={{ ...entry, portions: listed?.unit === entry.unit ? listed?.portions : undefined }}
+            food={{ ...entry, photo: listed?.photo, portions: listed?.unit === entry.unit ? listed?.portions : undefined }}
             initialAmount={entry.amount}
             onSubmit={async (amount) => {
               await updateEntryAmount(entry.id, amount);

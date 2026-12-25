@@ -104,7 +104,7 @@ export function App() {
           />
         );
       default:
-        return <Today day={day ?? today} today={today} goals={goals} />;
+        return <Today day={day ?? today} today={today} goals={goals} foods={catalog.foods} />;
     }
   }
 

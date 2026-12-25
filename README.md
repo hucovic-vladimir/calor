@@ -14,9 +14,11 @@ A personal calorie and macro tracker for foods sold in Czechia. It is a web app 
 | `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
 | `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
+| `npm run build:photos` | Download and shrink a front photo for each product. Only fetches new ones; add `-- --refresh` after refreshing the food list |
+| `npm run upload:photos` | Upload new photos to Azure Storage. Needs an upload key, see `scripts/upload-photos.ts` |
 | `npm run build:icons` | Rebuild the PNG icons after editing `public/icons/icon.svg` |
 
-The two data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
+The data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
 
 ## Code layout
 
@@ -48,7 +50,16 @@ Package, piece and serving sizes are read from the label text in `src/foods/port
 
 **`staples.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. The `id` values end up in saved log entries, so never change or reuse one.
 
+## Photos
+
+Photos are in the Azure Storage account `calorphotos`, not in this repository, because there are too many for Azure Static Web Apps. Each product has a 144 px square and a copy of up to 400 px, named `<barcode>.<photo number>.webp`. A newer photo gets a new name, so phones can keep the old ones forever. `data/photos.json` holds the numbers, and `build:foods` copies them into `foods.json`.
+
+Making and uploading them takes about 1 GB of traffic. The "Photos" workflow does it on GitHub instead: push a branch named `photos`, then merge it when the workflow has finished.
+
+Upload before pushing a new `foods.json`, or the app will ask for photos that aren't there yet. It shows a placeholder for those.
+
 ## Data licences
 
 - Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` is available under the same licence.
+- Photos: Open Food Facts contributors, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), resized. The licence covers the photo, not the brand or package design in it.
 - Staples: [USDA FoodData Central](https://fdc.nal.usda.gov), SR Legacy, public domain (CC0).

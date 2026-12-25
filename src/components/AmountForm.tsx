@@ -3,6 +3,7 @@ import { formatGrams, formatKcal, parseAmount } from "../numbers.ts";
 import { MACRO_LABELS, MACROS, nutrientsFor } from "../nutrition.ts";
 import type { Food, Portion } from "../types.ts";
 import { NumberField } from "./Field.tsx";
+import { Photo } from "./Photo.tsx";
 
 type Props = {
   food: Omit<Food, "ref">;
@@ -13,7 +14,7 @@ type Props = {
 
 /** Amount field with a live preview, used for new entries and for editing. */
 export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
-  const { name, brand, per100, unit, portions = [] } = food;
+  const { name, brand, per100, photo, unit, portions = [] } = food;
   const [text, setText] = useState(String(initialAmount));
   /** The size button used last. Tapping it again adds one more. */
   const [chosen, setChosen] = useState<{ kind: Portion["kind"]; count: number } | null>(null);
@@ -49,13 +50,16 @@ export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
   return (
     <form className="form" onSubmit={submit} noValidate>
       <div className="food-title">
-        <p className="food-name" lang="cs">
-          {name}
-        </p>
-        <p className="muted">
-          {brand && <span lang="cs">{brand}, </span>}
-          {formatKcal(per100.kcal)} kcal per 100 {unit ?? "g or ml"}
-        </p>
+        <Photo photo={photo} size="large" />
+        <div>
+          <p className="food-name" lang="cs">
+            {name}
+          </p>
+          <p className="muted">
+            {brand && <span lang="cs">{brand}, </span>}
+            {formatKcal(per100.kcal)} kcal per 100 {unit ?? "g or ml"}
+          </p>
+        </div>
       </div>
 
       <NumberField

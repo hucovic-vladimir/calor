@@ -8,7 +8,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { serializeFoodFile } from "../src/foods/food-file.ts";
+import { serializeFoodFile, withPhotos, type PhotoNumbers } from "../src/foods/food-file.ts";
 import { cleanProducts, type RawProduct } from "./clean-foods.ts";
 import { download } from "./download.ts";
 import { runDuckDb } from "./duckdb.ts";
@@ -18,6 +18,7 @@ const RAW_DIR = "data/raw";
 const RAW_FILE = `${RAW_DIR}/en.openfoodfacts.org.products.csv.gz`;
 const PRODUCTS_FILE = `${RAW_DIR}/czech-foods.json`;
 const COUNTS_FILE = `${RAW_DIR}/czech-foods-counts.json`;
+const PHOTOS_FILE = "data/photos.json"; // Written by build-photos.ts
 const OUTPUT_FILE = "public/data/foods.json";
 const MIN_PRODUCTS = 5_000;
 
@@ -64,7 +65,9 @@ runDuckDb(SQL);
 const products = JSON.parse(readFileSync(PRODUCTS_FILE, "utf8")) as RawProduct[];
 const [counts] = JSON.parse(readFileSync(COUNTS_FILE, "utf8")) as { unreadable: number }[];
 
-const { rows, dropped, kcalFromKj, kjEnteredAsKcal } = cleanProducts(products);
+const { rows: cleaned, dropped, kcalFromKj, kjEnteredAsKcal } = cleanProducts(products);
+const photos = JSON.parse(readFileSync(PHOTOS_FILE, "utf8")) as PhotoNumbers;
+const rows = withPhotos(cleaned, photos);
 
 console.log("\nMatched");
 line("Tagged Czechia", products.length);
@@ -83,10 +86,11 @@ line("no fat value", rows.filter((row) => row[6] === null).length);
 line("macros add up to over 105 g", rows.filter((row) => (row[4] ?? 0) + (row[5] ?? 0) + (row[6] ?? 0) > 105).length);
 
 console.log("Sizes");
-line("g or ml known", rows.filter((row) => row[7]).length);
-line("package", rows.filter((row) => row[8]).length);
-line("piece of a multipack", rows.filter((row) => row[9]).length);
-line("serving", rows.filter((row) => row[10]).length);
+line("g or ml known", rows.filter((row) => row[8]).length);
+line("package", rows.filter((row) => row[9]).length);
+line("piece of a multipack", rows.filter((row) => row[10]).length);
+line("serving", rows.filter((row) => row[11]).length);
+line("Photos", rows.filter((row) => typeof row[7] === "number").length);
 
 // Checked before writing, so a bad filter can't replace a good file.
 if (rows.length < MIN_PRODUCTS) {

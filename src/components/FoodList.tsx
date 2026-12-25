@@ -1,5 +1,6 @@
 import { formatKcal } from "../numbers.ts";
 import type { Food } from "../types.ts";
+import { Photo } from "./Photo.tsx";
 
 /** Foods with their calories per 100 g or ml. */
 export function FoodList({ title, foods, onChoose }: { title: string; foods: Food[]; onChoose: (food: Food) => void }) {
@@ -13,6 +14,7 @@ export function FoodList({ title, foods, onChoose }: { title: string; foods: Foo
         {foods.map((food) => (
           <li key={food.ref}>
             <button type="button" className="food-row" onClick={() => onChoose(food)}>
+              <Photo photo={food.photo} size="small" />
               <span className="food-text">
                 <span className="food-name" lang="cs">
                   {food.name}

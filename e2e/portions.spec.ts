@@ -3,8 +3,8 @@ import type { FoodRow } from "../src/foods/food-file.ts";
 import { FOODS, logFood, useFoods } from "./helpers.ts";
 
 const SIZED: FoodRow[] = [
-  ["8590000000011", "Jahodový jogurt", "Olma", 100, 4, 14, 3, "g", 600, 150, 30],
-  ["8590000000012", "Kofola", null, 32, 0, 8, 0, "ml", 1500],
+  ["8590000000011", "Jahodový jogurt", "Olma", 100, 4, 14, 3, 4, "g", 600, 150, 30],
+  ["8590000000012", "Kofola", null, 32, 0, 8, 0, null, "ml", 1500],
 ];
 test.beforeEach(({ page }) => useFoods(page, [...FOODS, ...SIZED]));
 

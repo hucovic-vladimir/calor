@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { PHOTOS_URL } from "./src/photos.ts";
 
 export default defineConfig({
   plugins: [
@@ -16,6 +17,18 @@ export default defineConfig({
         globIgnores: ["staticwebapp.config.json"],
         // The default limit is 2 MiB, and larger files would be left out of the offline copy.
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+        // Photos are too many to store up front, so only those already seen work offline.
+        runtimeCaching: [
+          {
+            urlPattern: new RegExp(`^${RegExp.escape(PHOTOS_URL)}/`),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "photos",
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 1000, purgeOnQuotaError: true },
+            },
+          },
+        ],
       },
       manifest: {
         id: "/",

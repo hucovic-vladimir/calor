@@ -1,17 +1,20 @@
 import { Icon } from "../components/Icon.tsx";
 import { InstallNote } from "../components/InstallNote.tsx";
+import { Photo } from "../components/Photo.tsx";
 import { Meter } from "../components/Meter.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import { addDays, formatDay, relativeDay } from "../dates.ts";
+import type { Catalog } from "../foods/catalog.ts";
 import { formatGrams, formatKcal, formatTotalGrams } from "../numbers.ts";
 import { MACRO_LABELS, MACROS, nutrientsFor, sumNutrients, type Totals } from "../nutrition.ts";
 import { openScreen, path, replaceScreen } from "../router.ts";
 import { useDayEntries } from "../storage/index.ts";
 import type { Goals, LogEntry } from "../types.ts";
 
-type Props = { day: string; today: string; goals: Goals | undefined };
+type Props = { day: string; today: string; goals: Goals | undefined; foods: Foods };
+type Foods = Catalog["foods"];
 
-export function Today({ day, today, goals }: Props) {
+export function Today({ day, today, goals, foods }: Props) {
   const showDay = (target: string) => replaceScreen(path("/", { day: target === today ? null : target }));
   const relative = relativeDay(day, today);
 
@@ -33,7 +36,7 @@ export function Today({ day, today, goals }: Props) {
       {/* Keyed by day, so one day's entries never show under another date. */}
       <main>
         <InstallNote />
-        {goals && <DayLog key={day} day={day} goals={goals} />}
+        {goals && <DayLog key={day} {...{ day, goals, foods }} />}
       </main>
 
       <TabBar current={day === today ? "today" : null} day={day === today ? null : day} />
@@ -83,7 +86,7 @@ function DayTotals({ totals, goals }: { totals: Totals; goals: Goals }) {
   );
 }
 
-function DayLog({ day, goals }: { day: string; goals: Goals }) {
+function DayLog({ day, goals, foods }: { day: string; goals: Goals; foods: Foods }) {
   const entries = useDayEntries(day);
   if (!entries) return null;
 
@@ -97,7 +100,7 @@ function DayLog({ day, goals }: { day: string; goals: Goals }) {
         <ul className="food-list" aria-label="Entries">
           {entries.map((entry) => (
             <li key={entry.id}>
-              <EntryRow entry={entry} />
+              <EntryRow entry={entry} photo={foods.get(entry.foodRef)?.photo} />
             </li>
           ))}
         </ul>
@@ -106,11 +109,12 @@ function DayLog({ day, goals }: { day: string; goals: Goals }) {
   );
 }
 
-function EntryRow({ entry }: { entry: LogEntry }) {
+function EntryRow({ entry, photo }: { entry: LogEntry; photo: string | undefined }) {
   const nutrients = nutrientsFor(entry.per100, entry.amount);
   const missing = MACROS.filter((macro) => nutrients[macro] === null).map((macro) => MACRO_LABELS[macro].toLowerCase());
   return (
     <button type="button" className="food-row" onClick={() => openScreen(path("/entry", { id: entry.id }))}>
+      <Photo photo={photo} size="small" />
       <span className="food-text">
         <span className="food-name" lang="cs">
           {entry.name}

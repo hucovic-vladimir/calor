@@ -52,11 +52,11 @@ describe("cleanProducts", () => {
   });
 
   it("keeps a real zero", () => {
-    expect(cleanOne({ kcal: "0", protein: "0", carbs: "0", fat: "0" }).rows[0]?.slice(3)).toEqual([0, 0, 0, 0]);
+    expect(cleanOne({ kcal: "0", protein: "0", carbs: "0", fat: "0" }).rows[0]?.slice(3, 7)).toEqual([0, 0, 0, 0]);
   });
 
   it("stores missing macros as null, not 0", () => {
-    expect(cleanOne({ protein: null, fat: "" }).rows[0]?.slice(4)).toEqual([null, 55, null]);
+    expect(cleanOne({ protein: null, fat: "" }).rows[0]?.slice(4, 7)).toEqual([null, 55, null]);
   });
 
   it("drops impossible values", () => {
@@ -68,7 +68,7 @@ describe("cleanProducts", () => {
   });
 
   it("rounds to one decimal place", () => {
-    expect(cleanOne({ kcal: "182.149", protein: "1.25", carbs: "3.04", fat: "0.06" }).rows[0]?.slice(3)).toEqual([
+    expect(cleanOne({ kcal: "182.149", protein: "1.25", carbs: "3.04", fat: "0.06" }).rows[0]?.slice(3, 7)).toEqual([
       182.1, 1.3, 3, 0.1,
     ]);
   });

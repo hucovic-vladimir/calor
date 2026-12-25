@@ -15,7 +15,9 @@ export type FoodRow = [
   protein: number | null,
   carbs: number | null,
   fat: number | null,
-  /** The rest is left out if unknown. The sizes are in this unit. */
+  /** The rest is left out if unknown. The number is part of the photo's file name. */
+  photo?: number | null,
+  /** The sizes are in this unit. */
   unit?: Unit,
   packageSize?: number | null,
   pieceSize?: number | null,
@@ -31,7 +33,19 @@ export type FoodFile = {
 
 const KINDS = ["package", "piece", "serving"] as const satisfies Portion["kind"][];
 
-/** The last columns of a row. */
+/** Photo numbers by barcode. */
+export type PhotoNumbers = Record<string, number>;
+
+export function withPhotos(rows: FoodRow[], photos: PhotoNumbers): FoodRow[] {
+  return rows.map(([id, name, brand, kcal, protein, carbs, fat, , ...measure]) => {
+    const photo = photos[id] ?? null;
+    const row: FoodRow = [id, name, brand, kcal, protein, carbs, fat];
+    if (photo !== null || measure.length > 0) row.push(photo, ...measure);
+    return row;
+  });
+}
+
+/** The columns after the photo. */
 export function measureToColumns({ unit, portions = [] }: Measure): [Unit?, (number | null)?, (number | null)?, (number | null)?] {
   if (!unit) return [];
   const [pack, piece, serving] = KINDS.map((kind) => portions.find((portion) => portion.kind === kind)?.amount ?? null);
@@ -40,7 +54,7 @@ export function measureToColumns({ unit, portions = [] }: Measure): [Unit?, (num
   return pack ? [unit, pack] : [unit];
 }
 
-export function rowToMeasure([, , , , , , , unit, ...sizes]: FoodRow): Measure {
+export function rowToMeasure([, , , , , , , , unit, ...sizes]: FoodRow): Measure {
   if (!unit) return {};
   const portions = KINDS.flatMap((kind, index) => {
     const amount = sizes[index];
