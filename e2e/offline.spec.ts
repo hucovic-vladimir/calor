@@ -9,8 +9,12 @@ const checkForUpdate = (page: Page) =>
 
 test("after one full load, it opens, searches and logs with no server at all", async ({ page }) => {
   const server = await startServer();
+  // Would show anything the content security policy blocks.
+  const problems: string[] = [];
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
   await page.goto(server.url);
   await expect(page.getByText("Ready to use offline")).toBeVisible();
+  expect(problems).toEqual([]);
   await server.stop();
   await expect(fetch(server.url)).rejects.toThrow();
 

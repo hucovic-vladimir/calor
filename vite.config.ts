@@ -12,6 +12,8 @@ export default defineConfig({
       workbox: {
         // Everything the app needs offline, including the food lists.
         globPatterns: ["**/*.{html,js,css,json,svg,png,wasm}"],
+        // Read by Azure and not served. One missing file would make the whole offline install fail.
+        globIgnores: ["staticwebapp.config.json"],
         // The default limit is 2 MiB, and larger files would be left out of the offline copy.
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
