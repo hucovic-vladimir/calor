@@ -2,7 +2,7 @@
  * Downloads a front photo for each product in public/data/foods.json and makes
  * a small and a large copy of it.
  *
- *   npm run build:photos -- --refresh  get the list of photos first (downloads 8 GB)
+ *   npm run build:photos -- --refresh  get the list of photos first (downloads 14 GB)
  *   npm run build:photos               continue with the list from the last run
  *
  * Better run on GitHub, with the workflow in .github/workflows/photos.yml.
@@ -10,16 +10,18 @@
  * The copies go to data/raw/photos/, which git ignores. Upload them with
  * `npm run upload:photos`. The photo numbers go to data/photos.json and foods.json.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
+import { createGunzip } from "node:zlib";
 import { chromium, type Page } from "@playwright/test";
 import { serializeFoodFile, withPhotos, type FoodFile, type PhotoNumbers } from "../src/foods/food-file.ts";
-import { download } from "./download.ts";
-import { runDuckDb } from "./duckdb.ts";
-import { archiveUrl, chooseFrontPhoto, type FrontPhoto } from "./photos.ts";
+import { splitLines } from "./lines.ts";
+import { archiveUrl, chooseFrontPhoto, listFrontPhotos, type FrontPhoto, type ProductImages } from "./photos.ts";
 
-const DATASET_URL = "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet";
+const DATASET_URL = "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz";
 const DIR = "data/raw/photos";
-const DATASET_FILE = `${DIR}/food.parquet`;
 const INDEX_FILE = `${DIR}/index.json`;
 const FOODS_FILE = "public/data/foods.json";
 const NUMBERS_FILE = "data/photos.json";
@@ -28,35 +30,49 @@ const ATTEMPTS = 4;
 
 for (const folder of ["original", "small", "large"]) mkdirSync(`${DIR}/${folder}`, { recursive: true });
 
-if (process.argv.includes("--refresh")) {
-  // As one file, because reading it in parts takes more requests than the host allows.
-  if (!existsSync(DATASET_FILE)) await download(DATASET_URL, DATASET_FILE);
-  runDuckDb(`
-    COPY (
-      SELECT code, list_transform(
-        list_filter(images, lambda x: x.key LIKE 'front%'),
-        lambda x: {key: x.key, imgid: x.imgid, uploaded: x.uploaded_t}
-      ) AS photos
-      FROM read_parquet('${DATASET_FILE}')
-      WHERE list_contains(countries_tags, 'en:czech-republic')
-    ) TO '${INDEX_FILE}.part' (FORMAT json, ARRAY true);
-  `);
+const foods = JSON.parse(readFileSync(FOODS_FILE, "utf8")) as FoodFile;
+
+/** Reads the dataset while it downloads, because unpacked it takes about 80 GB. */
+async function listPhotos(): Promise<void> {
+  console.log(`Reading ${DATASET_URL}`);
+  const response = await fetch(DATASET_URL, { headers: { "User-Agent": "food-tracker/1.0" } });
+  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
+  const codes = new Set(foods.rows.map(([code]) => code));
+  const found: string[] = [];
+  let lines = 0;
+  await pipeline(
+    Readable.fromWeb(response.body as ReadableStream),
+    createGunzip({ chunkSize: 1024 * 1024 }),
+    async (chunks: AsyncIterable<Buffer>) => {
+      for await (const line of splitLines(chunks)) {
+        if (++lines % 500_000 === 0) console.log(`  ${lines} products read, ${found.length} are in the food list`);
+        // Much faster than parsing every product.
+        if (!line.includes('"en:czech-republic"')) continue;
+        const { code, images } = JSON.parse(line.toString()) as { code: string; images?: ProductImages | null };
+        if (codes.has(code)) found.push(JSON.stringify({ code, photos: listFrontPhotos(images ?? {}) }));
+      }
+    },
+  );
+  console.log(`${found.length} of ${codes.size} products are in the dataset, which has ${lines}.`);
+  writeFileSync(`${INDEX_FILE}.part`, `[\n${found.join(",\n")}\n]\n`);
   renameSync(`${INDEX_FILE}.part`, INDEX_FILE);
-  rmSync(DATASET_FILE);
+}
+
+if (process.argv.includes("--refresh")) {
+  await listPhotos();
 } else if (!existsSync(INDEX_FILE)) {
   throw new Error(
-    "There is no list of photos yet, and making it downloads 8 GB. " +
+    "There is no list of photos yet, and making it downloads 14 GB. " +
       "Run the Photos workflow on GitHub instead, or pass --refresh to do it here.",
   );
 }
 
 const index = new Map(
-  (JSON.parse(readFileSync(INDEX_FILE, "utf8")) as { code: string; photos: FrontPhoto[] | null }[]).map((product) => [
+  (JSON.parse(readFileSync(INDEX_FILE, "utf8")) as { code: string; photos: FrontPhoto[] }[]).map((product) => [
     product.code,
-    chooseFrontPhoto(product.photos ?? []),
+    chooseFrontPhoto(product.photos),
   ]),
 );
-const foods = JSON.parse(readFileSync(FOODS_FILE, "utf8")) as FoodFile;
 const wanted = foods.rows.flatMap(([code]) => {
   const imgid = index.get(code);
   return imgid === undefined || imgid === null ? [] : [{ code, imgid }];
@@ -144,6 +160,17 @@ await browser.close();
 const count = Object.keys(numbers).length;
 console.log(`Ready: ${count}. Not in the archive: ${problems.missing}. Unreadable: ${problems.unreadable}. Failed: ${problems.failed}.`);
 if (problems.failed > 0) throw new Error("Some photos failed. Nothing was changed. Run this again to continue.");
+
+// Keep the photo from an earlier run if the new one isn't in the archive yet, or the product wasn't listed.
+const previous = JSON.parse(readFileSync(NUMBERS_FILE, "utf8")) as PhotoNumbers;
+let kept = 0;
+for (const [code] of foods.rows) {
+  const imgid = previous[code];
+  if (imgid === undefined || numbers[code] !== undefined || index.get(code) === null) continue;
+  numbers[code] = imgid;
+  kept++;
+}
+console.log(`Kept from an earlier run: ${kept}. Total: ${Object.keys(numbers).length}.`);
 
 const sorted = Object.keys(numbers).sort();
 writeFileSync(NUMBERS_FILE, `{\n${sorted.map((code) => `"${code}":${numbers[code]}`).join(",\n")}\n}\n`);

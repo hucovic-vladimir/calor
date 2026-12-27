@@ -7,6 +7,33 @@ export type FrontPhoto = {
   uploaded: number | null;
 };
 
+/**
+ * The "images" of a product. In the older layout, front photos and uploads sit
+ * side by side, such as "front_cs" and "4". The newer one separates them.
+ */
+export type ProductImages = {
+  selected?: { front?: Record<string, ImageDetails> };
+  uploaded?: Record<string, ImageDetails>;
+  [key: string]: unknown;
+};
+type ImageDetails = { imgid?: string | number | null; uploaded_t?: string | number | null };
+
+export function listFrontPhotos(images: ProductImages): FrontPhoto[] {
+  const { selected, uploaded = images as Record<string, ImageDetails> } = images;
+  const fronts = selected
+    ? Object.entries(selected.front ?? {}).map(([language, photo]) => [`front_${language}`, photo] as const)
+    : Object.entries(images as Record<string, ImageDetails>).filter(([key]) => key.startsWith("front"));
+  return fronts.map(([key, photo]) => {
+    const imgid = toNumber(photo.imgid);
+    return { key, imgid, uploaded: imgid === null ? null : toNumber(uploaded[imgid]?.uploaded_t) };
+  });
+}
+
+function toNumber(value: string | number | null | undefined): number | null {
+  const number = value === "" ? NaN : Number(value ?? NaN);
+  return Number.isInteger(number) ? number : null;
+}
+
 const LANGUAGES = ["front_cs", "front_sk"];
 
 /** Prefers the Czech package, then the Slovak one, then the newest photo. Returns the photo's number. */

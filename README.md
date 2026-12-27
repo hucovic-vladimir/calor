@@ -54,7 +54,7 @@ Package, piece and serving sizes are read from the label text in `src/foods/port
 
 Photos are in the Azure Storage account `calorphotos`, not in this repository, because there are too many for Azure Static Web Apps. Each product has a 144 px square and a copy of up to 400 px, named `<barcode>.<photo number>.webp`. A newer photo gets a new name, so phones can keep the old ones forever. `data/photos.json` holds the numbers, and `build:foods` copies them into `foods.json`.
 
-Making and uploading them takes about 8.5 GB of traffic, so the "Photos" workflow does it on GitHub. After refreshing the food list, push a branch named `photos`, then merge it when the workflow has finished.
+Making and uploading them takes about 15 GB of traffic, so the "Photos" workflow does it on GitHub. After refreshing the food list, push a branch named `photos`, then merge it when the workflow has finished.
 
 Upload before pushing a new `foods.json`, or the app will ask for photos that aren't there yet. It shows a placeholder for those.
 
