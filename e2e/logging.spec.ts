@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { PHOTOS_URL } from "../src/photos.ts";
 import { FOODS, logFood, useFoods } from "./helpers.ts";
 
-test("finds Rohlík in the real list, with no network requests while typing", async ({ page }) => {
+test("finds Rohlík in the real list, requesting only photos while typing", async ({ page }) => {
+  await page.route(`${PHOTOS_URL}/**`, (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Add food" }).click();
   const search = page.getByRole("searchbox", { name: "Search foods" });
@@ -14,7 +16,7 @@ test("finds Rohlík in the real list, with no network requests while typing", as
   await search.fill("");
   await search.pressSequentially("rohlik");
   await expect(page.getByRole("list", { name: "Results" }).getByText(/^Rohlík/).first()).toBeVisible();
-  expect(requests).toEqual([]);
+  expect(requests.filter((url) => !url.startsWith(`${PHOTOS_URL}/small/`))).toEqual([]);
 });
 
 test("40 g of a 250 kcal food adds 100 kcal, and survives a reload", async ({ page }) => {

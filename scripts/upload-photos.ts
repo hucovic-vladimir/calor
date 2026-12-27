@@ -53,6 +53,7 @@ const queue = ["small", "large"]
 console.log(`${uploaded.size} photos are already there. Uploading ${queue.length}.`);
 
 const total = queue.length;
+let done = 0;
 async function work(): Promise<void> {
   for (let name = queue.pop(); name; name = queue.pop()) {
     await send(`/${name}`, {}, {
@@ -65,7 +66,7 @@ async function work(): Promise<void> {
       },
       body: readFileSync(`${DIR}/${name}`),
     });
-    if (queue.length % 2000 === 0) console.log(`  ${total - queue.length} of ${total}`);
+    if (++done % 2000 === 0) console.log(`  ${done} of ${total}`);
   }
 }
 await Promise.all(Array.from({ length: WORKERS }, work));
