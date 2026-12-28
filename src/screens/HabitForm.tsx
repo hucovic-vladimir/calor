@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Field } from "../components/Field.tsx";
+import { Field, SelectField } from "../components/Field.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { localDay } from "../dates.ts";
 import { changeSchedule, currentSchedule, dayName, DEFAULT_REMINDERS, describeDays, EVERY_DAY } from "../habits/habits.ts";
+import { describeMinutes, describeReminders } from "../habits/reminders.ts";
 import { closeToTab, goBack, path } from "../router.ts";
 import { addHabit, deleteHabit, updateHabit } from "../storage/index.ts";
-import type { Habit, HabitCheck } from "../types.ts";
+import type { Habit, HabitCheck, HabitReminders } from "../types.ts";
 
 const MAX_NAME_LENGTH = 60;
 
@@ -14,6 +15,10 @@ const TABS: [Tab, string][] = [
   ["habit", "Habit"],
   ["advanced", "Advanced"],
 ];
+
+const BEFORE_MINUTES = [5, 10, 15, 30, 45, 60, 120, 180];
+const REPEAT_MINUTES = [15, 30, 45, 60, 120, 180];
+const REPEAT_COUNTS = [1, 3, 5];
 
 type Props = {
   /** `undefined` for a new one. */
@@ -28,6 +33,7 @@ export function HabitForm({ habit, onDeleted }: Props) {
   const [name, setName] = useState(habit?.name ?? "");
   const [time, setTime] = useState(rules?.time ?? "");
   const [weekdays, setWeekdays] = useState(rules?.weekdays ?? EVERY_DAY);
+  const [reminders, setReminders] = useState(habit?.reminders ?? DEFAULT_REMINDERS);
   const [nameError, setNameError] = useState<string | null>(null);
   const [daysError, setDaysError] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,7 +56,7 @@ export function HabitForm({ habit, onDeleted }: Props) {
     setSaving(true);
     setFailed(false);
     const schedule = changeSchedule(habit?.schedule ?? [], localDay(), { time: time || null, weekdays });
-    const input = { name: trimmed, schedule, reminders: habit?.reminders ?? DEFAULT_REMINDERS };
+    const input = { name: trimmed, schedule, reminders };
     try {
       if (habit) {
         await updateHabit(habit.id, input);
@@ -101,31 +107,41 @@ export function HabitForm({ habit, onDeleted }: Props) {
               />
               <Field label="Do it by" type="time" value={time} onValueChange={setTime} />
               <p className="muted">
-                {time ? "" : "Without a time, you can do it any time that day. "}
-                On your list {describeDays(weekdays)}.
+                {time ? "" : "Without a time, you can do it any time that day, and there are no reminders. "}
+                On your list {describeDays(weekdays)}.{time && ` ${describeReminders(reminders)}`}
               </p>
             </>
           ) : (
-            <fieldset aria-describedby={daysError ? "days-error" : undefined}>
-              <legend>Days</legend>
-              <div className="weekdays">
-                {EVERY_DAY.map((weekday) => (
-                  <button
-                    key={weekday}
-                    type="button"
-                    aria-pressed={weekdays.includes(weekday)}
-                    onClick={() => toggleDay(weekday)}
-                  >
-                    {dayName(weekday)}
-                  </button>
-                ))}
-              </div>
-              {daysError && (
-                <p id="days-error" className="error" role="alert">
-                  {daysError}
-                </p>
-              )}
-            </fieldset>
+            <>
+              <fieldset aria-describedby={daysError ? "days-error" : undefined}>
+                <legend>Days</legend>
+                <div className="weekdays">
+                  {EVERY_DAY.map((weekday) => (
+                    <button
+                      key={weekday}
+                      type="button"
+                      aria-pressed={weekdays.includes(weekday)}
+                      onClick={() => toggleDay(weekday)}
+                    >
+                      {dayName(weekday)}
+                    </button>
+                  ))}
+                </div>
+                {daysError && (
+                  <p id="days-error" className="error" role="alert">
+                    {daysError}
+                  </p>
+                )}
+              </fieldset>
+              <fieldset>
+                <legend>Reminders</legend>
+                {time ? (
+                  <ReminderFields value={reminders} onChange={setReminders} />
+                ) : (
+                  <p className="muted">They need a time. Set one on the Habit tab.</p>
+                )}
+              </fieldset>
+            </>
           )}
 
           {failed && (
@@ -153,5 +169,55 @@ export function HabitForm({ habit, onDeleted }: Props) {
         </form>
       </main>
     </>
+  );
+}
+
+/** Short enough for half a phone's width. */
+const shortMinutes = (minutes: number): string => (minutes % 60 === 0 ? describeMinutes(minutes) : `${minutes} min`);
+
+const minuteOptions = (choices: number[], current: number | null, describe: (minutes: number) => string) => {
+  // An imported habit can have a value that isn't offered here.
+  const all = current === null || choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+  return [{ value: null, label: "Off" }, ...all.map((value) => ({ value, label: describe(value) }))];
+};
+
+function ReminderFields({ value, onChange }: { value: HabitReminders; onChange: (value: HabitReminders) => void }) {
+  const { beforeMinutes, atTime, repeatMinutes, maxRepeats } = value;
+  const counts = maxRepeats === null || REPEAT_COUNTS.includes(maxRepeats) ? REPEAT_COUNTS : [...REPEAT_COUNTS, maxRepeats];
+  return (
+    <div className="field-grid reminder-fields">
+      <SelectField
+        label="Before the time"
+        options={minuteOptions(BEFORE_MINUTES, beforeMinutes, shortMinutes)}
+        value={beforeMinutes}
+        onChange={(minutes) => onChange({ ...value, beforeMinutes: minutes })}
+      />
+      <SelectField
+        label="At the time"
+        options={[
+          { value: false, label: "Off" },
+          { value: true, label: "On" },
+        ]}
+        value={atTime}
+        onChange={(on) => onChange({ ...value, atTime: on })}
+      />
+      <SelectField
+        label="Again if not done"
+        options={minuteOptions(REPEAT_MINUTES, repeatMinutes, (minutes) => (minutes === 60 ? "Every hour" : `Every ${shortMinutes(minutes)}`))}
+        value={repeatMinutes}
+        onChange={(minutes) => onChange({ ...value, repeatMinutes: minutes })}
+      />
+      {repeatMinutes !== null && (
+        <SelectField
+          label="Stop repeating"
+          options={[
+            { value: null, label: "At midnight" },
+            ...counts.map((count) => ({ value: count, label: count === 1 ? "After 1 time" : `After ${count} times` })),
+          ]}
+          value={maxRepeats}
+          onChange={(count) => onChange({ ...value, maxRepeats: count })}
+        />
+      )}
+    </div>
   );
 }

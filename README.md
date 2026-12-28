@@ -1,6 +1,6 @@
 # Calor
 
-A personal tracker for calories and macros, with foods sold in Czechia, and for daily habits. It is a web app that runs entirely on the phone and works offline.
+A personal tracker for calories and macros, with foods sold in Czechia, and for daily habits. It is a web app that runs on the phone and works offline. Only habit reminders need a server.
 
 ## Commands
 
@@ -24,9 +24,10 @@ The data scripts need DuckDB (`brew install duckdb`) and run on a development ma
 
 - `src/screens/`, `src/components/`: the interface.
 - `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
-- `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`, the only request to another site).
+- `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`).
 - `src/goals/`: the goal calculator. `energy.ts` has the published formulas, `plan.ts` the rules and limits, each with its source.
-- `src/habits/`: the rules for habits: which days they are on the list, and what counts as done, late or missed.
+- `src/habits/`: habits and their reminders. `habits.ts` has the rules (which days, and what counts as done, late or missed), `reminders.ts` the times and texts, and `push.ts` is the only code that talks to the reminder server.
+- `server/`: the reminder server, with its own dependencies.
 - `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
 - `src/router.ts`: screens and the back gesture.
@@ -71,6 +72,18 @@ Protein amounts, the share of fat, and the limits on speed and calories are choi
 ## Habits
 
 A habit keeps a list of its rules (days of the week and time), each with the day it starts. Changing a habit adds to that list, so past days are still judged by the rules they had. Times are saved as local times such as `07:42`, so travelling to another time zone doesn't make an old day late. A habit that is checked off on a later day has no time, and counts as done but not as on time.
+
+## Reminders
+
+An iPhone web app can't schedule its own notifications, so the Azure function app `calor-reminders` (Flex Consumption, Sweden Central) sends them.
+
+- **What the phone sends:** its notification address, the times of the next 14 days, and the texts, encrypted as in [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291). Only the phone has the key. It sends a new list after every change and when the app opens.
+- **What the server does:** it saves the list as one file per device, and checks every minute what is due. A list is deleted when reminders are turned off, when the notification service says the phone is gone, or 30 days after its last reminder.
+- **Who can use it:** there is no login. The random device id is the only key to a list, so it must never be logged. Request logging is off for that reason, see `server/host.json`. The server only sends to the notification services in `server/src/device.ts`, and takes at most 200 devices.
+
+The signing key is the setting `PUSH_PRIVATE_KEY` in Azure and nowhere else. Its public half is `SERVER_KEY` in `src/habits/push.ts`. If the key is ever replaced, change both, and phones subscribe again by themselves the next time the app is open.
+
+A push to `main` that changes `server/` runs its tests and deploys it. The app can't be tested against the real server from `localhost`, because the server only accepts requests from the live site.
 
 ## Data licences
 

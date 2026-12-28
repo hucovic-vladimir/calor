@@ -17,6 +17,7 @@ export default defineConfig({
         globIgnores: ["staticwebapp.config.json"],
         // The default limit is 2 MiB, and larger files would be left out of the offline copy.
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+        importScripts: ["push-worker.js"],
         // Photos are too many to store up front, so only those already seen work offline.
         runtimeCaching: [
           {
@@ -49,5 +50,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ["src/**/*.test.ts", "scripts/**/*.test.ts"] },
+  test: { include: ["{src,scripts,server/src}/**/*.test.ts"] },
 });

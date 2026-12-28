@@ -31,6 +31,34 @@ export function Field({ label, error, onValueChange, ...input }: Props) {
   );
 }
 
+type SelectProps<T> = {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+};
+
+/** A labelled list to choose from. Phones show it as a wheel or a menu. */
+export function SelectField<T>({ label, options, value, onChange }: SelectProps<T>) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={options.findIndex((option) => option.value === value)}
+        onChange={(event) => onChange(options[Number(event.currentTarget.value)]!.value)}
+      >
+        {options.map((option, index) => (
+          <option key={index} value={index}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /** A field for numbers. Opens the number keyboard, with a decimal comma or point. */
 export function NumberField(props: Props) {
   return <Field inputMode="decimal" {...props} />;

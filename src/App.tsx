@@ -5,9 +5,10 @@ import { formatDay, isDay, useToday } from "./dates.ts";
 import { parseBarcode } from "./foods/barcode.ts";
 import { useCatalog } from "./foods/catalog.ts";
 import { measure } from "./goals/measure.ts";
+import { useKeepRemindersCurrent } from "./habits/reminder-sync.ts";
 import { sumKcalByDay } from "./history.ts";
 import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offline.ts";
-import { useLocation } from "./router.ts";
+import { openTab, useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
 import { EditFood, NewFood } from "./screens/FoodForm.tsx";
@@ -34,6 +35,7 @@ import {
   useGoalRecords,
   useGoals,
   useHabitRecords,
+  useReminderDevice,
   useUserFoods,
 } from "./storage/index.ts";
 
@@ -55,6 +57,7 @@ export function App() {
     return plan && measure(plan, weighIns, sumKcalByDay(entries), today);
   }, [goalRecords, today]);
   const habitRecords = useHabitRecords();
+  useKeepRemindersCurrent(useReminderDevice(), habitRecords);
   const userFoods = useUserFoods();
   const catalog = useCatalog(userFoods);
   const offline = useOffline();
@@ -73,6 +76,15 @@ export function App() {
   useEffect(() => {
     if (offline.reloadNeeded && onTab && !undoable) window.location.reload();
   }, [offline.reloadNeeded, onTab, undoable]);
+
+  // A tap on a reminder, see public/push-worker.js. It never closes a form.
+  useEffect(() => {
+    const open = ({ data }: MessageEvent) => {
+      if (data === "open-habits" && onTab) openTab("/habits");
+    };
+    navigator.serviceWorker?.addEventListener("message", open);
+    return () => navigator.serviceWorker?.removeEventListener("message", open);
+  }, [onTab]);
 
   // A new id for each one restarts the countdown.
   const offerUndo = (message: ReactNode, undo: () => Promise<void>) =>
@@ -176,7 +188,7 @@ export function App() {
       case "/settings":
         return (
           <Settings
-            {...{ goals, goalPlan, userFoods, catalog }}
+            {...{ goals, goalPlan, userFoods, habitRecords, catalog }}
             onImported={(message, previous) => offerUndo(message, () => importData(previous, "replace"))}
           />
         );

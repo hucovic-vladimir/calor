@@ -4,13 +4,14 @@ import { BackupSection } from "../components/BackupSection.tsx";
 import { ExternalLink } from "../components/ExternalLink.tsx";
 import { NumberField } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { ReminderSection } from "../components/ReminderSection.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import type { Catalog } from "../foods/catalog.ts";
 import { describePlan } from "../goals/plan.ts";
 import { parseAmount } from "../numbers.ts";
 import { useOffline } from "../offline.ts";
 import { openScreen, path } from "../router.ts";
-import { saveGoal } from "../storage/index.ts";
+import { saveGoal, type HabitRecords } from "../storage/index.ts";
 import type { GoalPlan, Goals, UserFood } from "../types.ts";
 
 const OFFLINE_TEXT = {
@@ -23,11 +24,12 @@ type Props = {
   goals: Goals | undefined;
   goalPlan: GoalPlan | null | undefined;
   userFoods: UserFood[] | undefined;
+  habitRecords: HabitRecords | undefined;
   catalog: Catalog;
   onImported: (message: string, previous: BackupData) => void;
 };
 
-export function Settings({ goals, goalPlan, userFoods, catalog, onImported }: Props) {
+export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, onImported }: Props) {
   const { shipped } = catalog;
   const { status } = useOffline();
   return (
@@ -72,6 +74,8 @@ export function Settings({ goals, goalPlan, userFoods, catalog, onImported }: Pr
             </button>
           </div>
         </section>
+
+        <ReminderSection records={habitRecords} />
 
         <BackupSection onImported={onImported} />
 

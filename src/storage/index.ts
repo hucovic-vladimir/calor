@@ -310,3 +310,22 @@ export async function uncheckHabit({ habitId, date }: HabitCheck): Promise<void>
 export async function restoreHabitCheck(check: HabitCheck): Promise<void> {
   await db.habitChecks.put(check);
 }
+
+/** The id the reminder server knows this device by. Not part of an export, because it only fits this device. */
+export async function saveReminderDevice(id: string | null): Promise<void> {
+  await db.settings.put({ key: "reminderDevice", value: id });
+}
+
+/** `undefined` while loading, `null` if reminders are off. */
+export function useReminderDevice(): string | null | undefined {
+  return useLiveQuery(async () => ((await db.settings.get("reminderDevice"))?.value as string | null | undefined) ?? null);
+}
+
+export async function dismissReminderCard(): Promise<void> {
+  await db.settings.put({ key: "reminderCardDismissed", value: true });
+}
+
+/** `undefined` while loading. */
+export function useReminderCardDismissed(): boolean | undefined {
+  return useLiveQuery(async () => (await db.settings.get("reminderCardDismissed"))?.value === true);
+}

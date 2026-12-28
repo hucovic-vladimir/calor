@@ -151,7 +151,7 @@ test("deleting a habit takes its history with it, and can be undone", async ({ p
 
 test("the form says what's missing, on the right tab", async ({ page }) => {
   await page.getByRole("button", { name: "Add habit" }).click();
-  await expect(page.getByText("Without a time, you can do it any time that day. On your list every day.")).toBeVisible();
+  await expect(page.getByText(/^Without a time, you can do it any time that day.* On your list every day\.$/)).toBeVisible();
   await page.getByRole("button", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert")).toHaveText("Enter a name.");

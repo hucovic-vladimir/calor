@@ -4,6 +4,7 @@ import { HabitCounts } from "../components/HabitCounts.tsx";
 import { gridDayCount, HabitGrid, HabitLegend } from "../components/HabitGrid.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Meter } from "../components/Meter.tsx";
+import { ReminderCard } from "../components/ReminderCard.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import { useTime } from "../dates.ts";
 import { describeState, habitDay, habitDays, habitsOn, indexChecks, scheduleOn, sortHabits, type Checks } from "../habits/habits.ts";
@@ -31,6 +32,7 @@ export function Habits({ day, today, records, onUnchecked }: Props) {
       <main>
         {records && checks && (
           <>
+            <ReminderCard habits={records.habits} />
             <DayList habits={records.habits} {...{ checks, day, today, onUnchecked }} />
             {records.habits.length > 0 && <HabitHistory habits={records.habits} {...{ checks, today }} />}
           </>
