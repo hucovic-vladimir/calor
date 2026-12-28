@@ -1,14 +1,18 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Choice } from "../components/Choice.tsx";
 import { ExternalLink } from "../components/ExternalLink.tsx";
 import { Field, NumberField } from "../components/Field.tsx";
+import type { PreviousGoals } from "../components/GoalNote.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
 import { daysBetween, formatFullDate } from "../dates.ts";
+import { restingKcal } from "../goals/energy.ts";
+import { currentWeight, hasReachedTarget, RECENT_DAYS, roundActivity, type Measurement } from "../goals/measure.ts";
 import {
   ACTIVITIES,
   assumesTraining,
   calculateGoals,
   formatKg,
+  isMeasured,
   isUsable,
   KIND_LABELS,
   MIN_KCAL,
@@ -16,14 +20,11 @@ import {
   type PlanResult,
 } from "../goals/plan.ts";
 import { firstTargetDay, lastTargetDay, parsePlanFields, type PlanErrors, type PlanFields } from "../goals/plan-input.ts";
-import { formatGrams, formatKcal } from "../numbers.ts";
+import { formatAboutKcal, formatGrams, formatKcal } from "../numbers.ts";
 import { MACRO_LABELS, MACROS } from "../nutrition.ts";
 import { goBack, path } from "../router.ts";
 import { saveGoalPlan } from "../storage/index.ts";
-import type { GoalPlan as Plan, Goals } from "../types.ts";
-
-/** A weight older than this is asked for again. */
-const WEIGHT_DAYS = 7;
+import type { GoalPlan as Plan, Goals, WeighIn } from "../types.ts";
 
 const KINDS: { value: Plan["kind"]; label: string; detail: string }[] = [
   { value: "lose", label: KIND_LABELS.lose, detail: "Eat less, reach a target weight" },
@@ -32,14 +33,16 @@ const KINDS: { value: Plan["kind"]; label: string; detail: string }[] = [
   { value: "maintain", label: KIND_LABELS.maintain, detail: "Stay at your current weight" },
 ];
 
-function initialFields(plan: Plan | null, today: string): PlanFields {
+function initialFields(plan: Plan | null, weighIns: WeighIn[], today: string, useMeasured: boolean): PlanFields {
+  const trend = currentWeight(weighIns, today);
+  const weight = trend === null ? "" : String(Math.round(trend * 10) / 10);
   if (!plan) {
     return {
       kind: "lose",
       sex: null,
       age: "",
       height: "",
-      weight: "",
+      weight,
       activity: null,
       strengthTraining: null,
       targetWeight: "",
@@ -47,14 +50,16 @@ function initialFields(plan: Plan | null, today: string): PlanFields {
     };
   }
   const { target } = plan;
-  const ended = target !== null && today > target.day;
+  const ended = target !== null && (today > target.day || hasReachedTarget(plan, weighIns, today));
+  const isRecent = daysBetween(plan.startDay, today) <= RECENT_DAYS;
   return {
     kind: ended ? "maintain" : plan.kind,
     sex: plan.sex,
     age: String(plan.age),
     height: String(plan.heightCm),
-    weight: daysBetween(plan.startDay, today) > WEIGHT_DAYS ? "" : String(plan.weightKg),
-    activity: plan.activity,
+    // An old weight is asked for again.
+    weight: weight || (isRecent ? String(plan.weightKg) : ""),
+    activity: useMeasured || isMeasured(plan.activity) ? "measured" : plan.activity,
     strengthTraining: plan.strengthTraining,
     targetWeight: target && !ended ? String(target.weightKg) : "",
     targetDay: target && !ended ? target.day : "",
@@ -65,21 +70,43 @@ type Props = {
   today: string;
   saved: Plan | null;
   goals: Goals;
+  weighIns: WeighIn[];
+  measured: Measurement | null;
+  /** Starts with the measured activity, and shows the result first. */
+  useMeasured: boolean;
   /** Gets what was set before, for undoing it. */
-  onSaved: (previous: { plan: Plan | null; goals: Goals }) => void;
+  onSaved: (previous: PreviousGoals) => void;
 };
 
 /** Works out the daily goals from the user's weight and what they want to reach. */
-export function GoalPlan({ today, saved, goals, onSaved }: Props) {
-  const [fields, setFields] = useState(() => initialFields(saved, today));
+export function GoalPlan({ today, saved, goals, weighIns, measured, useMeasured, onSaved }: Props) {
+  const isReady = measured?.status === "ready";
+  const measuredActivity = isReady
+    ? roundActivity(measured.activity)
+    : saved && isMeasured(saved.activity)
+      ? saved.activity
+      : null;
+  const measuredKcal = isReady ? measured.uses : saved && restingKcal(saved) * saved.activity;
+
+  const [initial] = useState(() => initialFields(saved, weighIns, today, useMeasured && isReady));
+  const [fields, setFields] = useState(initial);
   const [errors, setErrors] = useState<PlanErrors>({});
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const { plan, result } = useMemo(() => {
-    const parsed = parsePlanFields(fields, today);
-    return "plan" in parsed ? { plan: parsed.plan, result: calculateGoals(parsed.plan) } : { plan: null, result: null };
-  }, [fields, today]);
+  const resultSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (useMeasured) resultSection.current?.scrollIntoView();
+  }, [useMeasured]);
+
+  const parsed = useMemo(
+    () => parsePlanFields(fields, today, { previous: saved, measuredActivity }),
+    [fields, today, saved, measuredActivity],
+  );
+  const { plan, result } = useMemo(
+    () => ("plan" in parsed ? { plan: parsed.plan, result: calculateGoals(parsed.plan) } : { plan: null, result: null }),
+    [parsed],
+  );
 
   function set<Key extends keyof PlanFields>(key: Key, value: PlanFields[Key]) {
     setFields((current) => ({ ...current, [key]: value }));
@@ -96,7 +123,6 @@ export function GoalPlan({ today, saved, goals, onSaved }: Props) {
     event.preventDefault();
     if (saving) return;
     const form = event.currentTarget;
-    const parsed = parsePlanFields(fields, today);
     if ("errors" in parsed) {
       setErrors(parsed.errors);
       // After the errors are on screen, go to the first field that has one.
@@ -113,7 +139,9 @@ export function GoalPlan({ today, saved, goals, onSaved }: Props) {
     setSaving(true);
     setFailed(false);
     try {
-      await saveGoalPlan(parsed.plan, calculated.goals);
+      // Filled in from the trend, it isn't something the user measured today.
+      const weighedKg = fields.weight === initial.weight ? undefined : parsed.plan.weightKg;
+      await saveGoalPlan(parsed.plan, calculated.goals, weighedKg);
       onSaved({ plan: saved, goals });
       goBack(path("/settings"));
     } catch {
@@ -164,7 +192,12 @@ export function GoalPlan({ today, saved, goals, onSaved }: Props) {
           <Choice
             label="Activity"
             hint="Not sure? Choose the lower one. It's easy to guess too high."
-            options={ACTIVITIES.map(({ value, label, example }) => ({ value, label, detail: example }))}
+            options={[
+              ...(measuredActivity === null || measuredKcal === null
+                ? []
+                : [{ value: "measured" as const, label: "Measured from your weigh-ins", detail: `You use ${formatAboutKcal(measuredKcal)} a day` }]),
+              ...ACTIVITIES.map(({ value, label, example }) => ({ value, label, detail: example })),
+            ]}
             value={fields.activity}
             error={errors.activity}
             onChange={(activity) => set("activity", activity)}
@@ -183,7 +216,7 @@ export function GoalPlan({ today, saved, goals, onSaved }: Props) {
             />
           )}
 
-          <section className="plan-result" aria-labelledby="result-heading">
+          <section ref={resultSection} className="plan-result" aria-labelledby="result-heading">
             <h2 id="result-heading">Your daily goals</h2>
             {plan && result ? (
               <Result plan={plan} result={result} onChooseDay={(day) => set("targetDay", day)} />
@@ -265,8 +298,12 @@ function Result({ plan, result, onChooseDay }: ResultProps) {
             </p>
           )}
           <p className="muted">
-            This is an estimate. If your weight doesn't follow it after 3 to 4 weeks, change the calories a little.
-            {plan.kind === "lose" && " In the first weeks you may lose more, because the body also loses water."}
+            {isMeasured(plan.activity)
+              ? "This is still an estimate. Keep weighing in, and the app keeps checking it."
+              : "This is an estimate. Weigh in about once a week: after 4 weeks, the app can compare it with your food log."}
+            {plan.kind === "lose" &&
+              !isMeasured(plan.activity) &&
+              " In the first weeks you may lose more, because the body also loses water."}
           </p>
           <Explanation plan={plan} result={result} />
         </>
@@ -287,12 +324,22 @@ function Explanation({ plan, result }: { plan: Plan; result: PlanResult }) {
           <ExternalLink href="https://doi.org/10.1093/ajcn/51.2.241">Mifflin-St Jeor equation</ExternalLink>.
         </li>
         <li>
-          With your activity (× {plan.activity}) that's {aboutKcal(maintenance)}, which keeps you at{" "}
-          {formatKg(plan.weightKg)}. The activity levels are from the{" "}
-          <ExternalLink href="https://www.efsa.europa.eu/sites/default/files/2017_09_DRVs_summary_report.pdf">
-            EU food safety authority
-          </ExternalLink>
-          .
+          {isMeasured(plan.activity) ? (
+            <>
+              Your weigh-ins and food log show that you use {aboutKcal(maintenance)} in all (× {plan.activity.toFixed(2)}), which
+              keeps you at {formatKg(plan.weightKg)}. The method is based on{" "}
+              <ExternalLink href="https://doi.org/10.3945/ajcn.111.014399">a study from the NIH</ExternalLink>.
+            </>
+          ) : (
+            <>
+              With your activity (× {plan.activity}) that's {aboutKcal(maintenance)}, which keeps you at{" "}
+              {formatKg(plan.weightKg)}. The activity levels are from the{" "}
+              <ExternalLink href="https://www.efsa.europa.eu/sites/default/files/2017_09_DRVs_summary_report.pdf">
+                EU food safety authority
+              </ExternalLink>
+              .
+            </>
+          )}
         </li>
         {target && (
           <li>

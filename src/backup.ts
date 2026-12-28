@@ -1,18 +1,24 @@
 import { isDay } from "./dates.ts";
 import { KIND_LABELS, needsTarget } from "./goals/plan.ts";
-import type { GoalPlan, Goals, LogEntry, Nutrients, Portion, Unit, UserFood } from "./types.ts";
+import type { GoalPlan, Goals, LogEntry, Nutrients, Portion, Unit, UserFood, WeighIn } from "./types.ts";
 
 /** Increase when older versions of the app couldn't read the file any more. Keep reading the older formats. */
 const FORMAT_VERSION = 1;
 
-export type BackupData = { entries: LogEntry[]; userFoods: UserFood[]; goals: Goals; goalPlan: GoalPlan | null };
+export type BackupData = {
+  entries: LogEntry[];
+  userFoods: UserFood[];
+  goals: Goals;
+  goalPlan: GoalPlan | null;
+  weights: WeighIn[];
+};
 export type Backup = BackupData & { exportedAt: string };
 export type ImportMode = "merge" | "replace";
 
 export function serializeBackup(data: BackupData, exportedAt: Date): string {
-  const { entries, userFoods, goals, goalPlan } = data;
+  const { entries, userFoods, goals, goalPlan, weights } = data;
   const about = { app: "calor", formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString() };
-  return JSON.stringify({ ...about, entries, userFoods, goals, goalPlan }, null, 1);
+  return JSON.stringify({ ...about, entries, userFoods, goals, goalPlan, weights }, null, 1);
 }
 
 /** A problem with the chosen file. The message is shown to the user. */
@@ -37,11 +43,12 @@ export function parseBackup(text: string): Backup {
   }
   return {
     exportedAt: check(file.exportedAt, isTimestamp, "export date"),
-    entries: readList(file.entries, "entry", readEntry),
-    userFoods: readList(file.userFoods, "food", readUserFood),
+    entries: readList(file.entries, "entry", readEntry, byId),
+    userFoods: readList(file.userFoods, "food", readUserFood, byId),
     goals: readGoals(file.goals),
-    // Older files don't have it.
+    // Older files don't have these two.
     goalPlan: file.goalPlan == null ? null : readGoalPlan(file.goalPlan),
+    weights: file.weights === undefined ? [] : readList(file.weights, "weight", readWeighIn, byDate),
   };
 }
 
@@ -69,18 +76,22 @@ function check<T>(value: unknown, isValid: (value: unknown) => value is T, what:
   return value;
 }
 
-function readList<T extends { id: string }>(
+const byId = (item: { id: string }): string => item.id;
+const byDate = (item: { date: string }): string => item.date;
+
+function readList<T>(
   value: unknown,
   kind: string,
   read: (item: Record<string, unknown>, where: string) => T,
+  keyOf: (item: T) => string,
 ): T[] {
   const list = check(value, Array.isArray, `${kind} list`) as unknown[];
-  const ids = new Set<string>();
+  const keys = new Set<string>();
   return list.map((item, index) => {
     const where = `${kind} ${index + 1}`;
     const result = read(check(item, isObject, where), where);
-    if (ids.has(result.id)) throw new BackupError(`This file is damaged (${where} is repeated), so nothing was imported.`);
-    ids.add(result.id);
+    if (keys.has(keyOf(result))) throw new BackupError(`This file is damaged (${where} is repeated), so nothing was imported.`);
+    keys.add(keyOf(result));
     return result;
   });
 }
@@ -114,6 +125,14 @@ function readUserFood(item: Record<string, unknown>, where: string): UserFood {
   };
 }
 
+function readWeighIn(item: Record<string, unknown>, where: string): WeighIn {
+  return {
+    date: check(item.date, isDayText, `${where}, date`),
+    weightKg: check(item.weightKg, isAboveZero, `${where}, kg`),
+    updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
+  };
+}
+
 function readNutrients(value: unknown, where: string): Nutrients {
   const nutrients = check(value, isObject, `${where}, nutrients`);
   return {
@@ -136,6 +155,8 @@ function readGoals(value: unknown): Goals {
 
 const isKind = (value: unknown): value is GoalPlan["kind"] => typeof value === "string" && Object.hasOwn(KIND_LABELS, value);
 const isSex = (value: unknown): value is GoalPlan["sex"] => value === "female" || value === "male";
+const isDayOrMissing = (value: unknown): value is string | undefined => value === undefined || isDayText(value);
+const isAboveZeroOrMissing = (value: unknown): value is number | undefined => value === undefined || isAboveZero(value);
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 function readGoalPlan(value: unknown): GoalPlan {
@@ -151,6 +172,8 @@ function readGoalPlan(value: unknown): GoalPlan {
     activity: check(plan.activity, isAboveZero, "goal plan, activity"),
     strengthTraining: check(plan.strengthTraining, isBoolean, "goal plan, strength training"),
     startDay: check(plan.startDay, isDayText, "goal plan, start"),
+    since: check(plan.since, isDayOrMissing, "goal plan, first day"),
+    chosenActivity: check(plan.chosenActivity, isAboveZeroOrMissing, "goal plan, chosen activity"),
     target: target && {
       weightKg: check(target.weightKg, isAboveZero, "goal plan, target weight"),
       day: check(target.day, isDayText, "goal plan, target date"),
@@ -159,14 +182,15 @@ function readGoalPlan(value: unknown): GoalPlan {
 }
 
 /**
- * Combines a backup with what's on the device, matching by id. When both have
- * an item, the one changed last wins. Goals set on the device are kept.
+ * Combines a backup with what's on the device, matching by id, or by day for
+ * weights. When both have an item, the one changed last wins. Goals set on the device are kept.
  */
 export function mergeBackup(current: BackupData, incoming: BackupData): BackupData {
   const hasGoals = Object.values(current.goals).some((goal) => goal !== null);
   return {
-    entries: mergeById(current.entries, incoming.entries),
-    userFoods: mergeById(current.userFoods, incoming.userFoods),
+    entries: mergeNewest(current.entries, incoming.entries, byId),
+    userFoods: mergeNewest(current.userFoods, incoming.userFoods, byId),
+    weights: mergeNewest(current.weights, incoming.weights, byDate),
     goals: {
       kcal: current.goals.kcal ?? incoming.goals.kcal,
       protein: current.goals.protein ?? incoming.goals.protein,
@@ -178,11 +202,11 @@ export function mergeBackup(current: BackupData, incoming: BackupData): BackupDa
   };
 }
 
-function mergeById<T extends { id: string; updatedAt: string }>(current: T[], incoming: T[]): T[] {
-  const merged = new Map(current.map((item) => [item.id, item]));
+function mergeNewest<T extends { updatedAt: string }>(current: T[], incoming: T[], keyOf: (item: T) => string): T[] {
+  const merged = new Map(current.map((item) => [keyOf(item), item]));
   for (const item of incoming) {
-    const existing = merged.get(item.id);
-    if (!existing || Date.parse(item.updatedAt) > Date.parse(existing.updatedAt)) merged.set(item.id, item);
+    const existing = merged.get(keyOf(item));
+    if (!existing || Date.parse(item.updatedAt) > Date.parse(existing.updatedAt)) merged.set(keyOf(item), item);
   }
   return [...merged.values()];
 }

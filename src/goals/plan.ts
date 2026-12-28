@@ -22,6 +22,9 @@ export const ACTIVITIES = [
   { value: 2, label: "Very active", example: "Physical work and regular exercise" },
 ] as const;
 
+/** Not chosen from the list, so it comes from weigh-ins. */
+export const isMeasured = (activity: number): boolean => !ACTIVITIES.some(({ value }) => value === activity);
+
 export const needsTarget = (kind: Kind): boolean => kind === "lose" || kind === "gain";
 
 /** These only work with strength training, so there's no point in asking. */

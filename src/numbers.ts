@@ -17,6 +17,9 @@ export function formatKcal(value: number): string {
   return Math.round(value).toLocaleString("en-GB");
 }
 
+/** For estimates, for example "about 2,650 kcal". */
+export const formatAboutKcal = (value: number): string => `about ${formatKcal(Math.round(value / 50) * 50)} kcal`;
+
 /** One decimal place below 10 g, whole grams above. */
 export function formatGrams(value: number | null): string {
   return value === null ? "unknown" : `${trimGrams(value, Math.round)} g`;

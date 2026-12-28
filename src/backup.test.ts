@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BackupError, mergeBackup, parseBackup, serializeBackup, type BackupData } from "./backup.ts";
-import type { GoalPlan, LogEntry, UserFood } from "./types.ts";
+import type { GoalPlan, LogEntry, UserFood, WeighIn } from "./types.ts";
 
 const per100 = { kcal: 250, protein: 9, carbs: null, fat: 0 };
 const entry = (id: string, updatedAt = "2026-12-24T10:00:00.000Z", amount = 40): LogEntry => ({
@@ -28,7 +28,9 @@ const data: BackupData = {
   userFoods: [food],
   goals: { kcal: 2000, protein: null, carbs: null, fat: null },
   goalPlan: null,
+  weights: [],
 };
+const weighIn = (date: string, weightKg: number, updatedAt: string): WeighIn => ({ date, weightKg, updatedAt });
 const goalPlan: GoalPlan = {
   kind: "lose",
   sex: "female",
@@ -74,6 +76,21 @@ describe("export and import", () => {
       const file = { ...JSON.parse(text), goalPlan: { ...goalPlan, ...damage } };
       expect(() => parseBackup(JSON.stringify(file)), JSON.stringify(damage)).toThrow("goal plan");
     }
+  });
+
+  it("keeps weigh-ins and measured plans, and reads files from before they existed", () => {
+    const weights = [weighIn("2026-12-24", 70.5, "2026-12-24T07:00:00Z"), weighIn("2026-12-26", 70.1, "2026-12-26T07:00:00Z")];
+    const measured: GoalPlan = { ...goalPlan, activity: 1.473, since: "2026-11-20", chosenActivity: 1.6 };
+    const text = serializeBackup({ ...data, goalPlan: measured, weights }, new Date());
+    expect(parseBackup(text)).toMatchObject({ goalPlan: measured, weights });
+    const { weights: _, ...old } = exported();
+    expect(parseBackup(JSON.stringify(old)).weights).toEqual([]);
+    const damaged = (change: object) => JSON.stringify({ ...JSON.parse(text), ...change });
+    expect(() => parseBackup(damaged({ weights: [{ ...weights[0], weightKg: -1 }] }))).toThrow("weight 1, kg");
+    expect(() => parseBackup(damaged({ weights: [{ ...weights[0], date: "yesterday" }] }))).toThrow("weight 1, date");
+    expect(() => parseBackup(damaged({ weights: [weights[0], weights[0]] }))).toThrow("weight 2 is repeated");
+    expect(() => parseBackup(damaged({ weights: null }))).toThrow("weight list");
+    expect(() => parseBackup(damaged({ goalPlan: { ...measured, since: 5 } }))).toThrow("goal plan, first day");
   });
 
   it("refuses files that aren't exports", () => {
@@ -131,6 +148,14 @@ describe("mergeBackup", () => {
       ["b", 20],
       ["c", 40],
     ]);
+  });
+
+  it("keeps the newer weight for each day", () => {
+    const current = [weighIn("2026-12-24", 70, "2026-12-24T07:00:00Z"), weighIn("2026-12-25", 71, "2026-12-26T07:00:00Z")];
+    const incoming = [weighIn("2026-12-24", 72, "2026-12-24T09:00:00Z"), weighIn("2026-12-25", 73, "2026-12-25T07:00:00Z")];
+    const more = weighIn("2026-12-20", 74, "2026-12-20T07:00:00Z");
+    const { weights } = mergeBackup({ ...data, weights: current }, { ...data, weights: [...incoming, more] });
+    expect(weights.map((item) => item.weightKg)).toEqual([72, 71, 74]);
   });
 
   it("only takes over a goal plan together with its goals", () => {

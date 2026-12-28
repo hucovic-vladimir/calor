@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { formatDay, formatShortDay, formatWeekday, isMonday } from "../dates.ts";
+import { useState } from "react";
+import { formatDay } from "../dates.ts";
 import { axisTicks, type HistoryDay } from "../history.ts";
 import { formatKcal } from "../numbers.ts";
-
-const PLOT = { top: 12, height: 170, left: 42, bottom: 24 };
-const BASELINE = PLOT.top + PLOT.height;
+import { BASELINE, CHART_HEIGHT, dayColumns, dayLabels, PLOT, useWidth } from "./chart.ts";
 
 type Props = { days: HistoryDay[]; goal: number | null; onOpenDay: (day: string) => void };
 
@@ -20,14 +18,8 @@ export function KcalChart({ days, goal, onOpenDay }: Props) {
   const values = days.map((item) => item.totals?.kcal.value ?? 0);
   const top = Math.max(...values, goal ?? 0, 1) * 1.05;
   const y = (value: number) => BASELINE - (value / top) * PLOT.height;
-  const slot = Math.max(0, width - PLOT.left) / days.length;
+  const { slot, center, indexAt } = dayColumns(width, days.length);
   const barWidth = Math.min(24, slot - Math.min(2, slot * 0.3));
-  const center = (index: number) => PLOT.left + slot * (index + 0.5);
-
-  const dayAt = (event: PointerEvent | React.MouseEvent): number => {
-    const x = event.clientX - event.currentTarget.getBoundingClientRect().left - PLOT.left;
-    return Math.max(0, Math.min(days.length - 1, Math.floor(x / slot)));
-  };
   const activeDay = active === null ? undefined : days[active];
 
   return (
@@ -43,7 +35,7 @@ export function KcalChart({ days, goal, onOpenDay }: Props) {
         )}
         {/* Named here rather than on the line, where it would cover the bars. */}
         {goal !== null && (
-          <span className="goal-key">
+          <span className="chart-key">
             <svg width="22" height="2" aria-hidden="true">
               <line className="goal" x2="22" y1="1" y2="1" />
             </svg>
@@ -55,17 +47,17 @@ export function KcalChart({ days, goal, onOpenDay }: Props) {
         {width > 0 && (
           <svg
             width={width}
-            height={BASELINE + PLOT.bottom}
+            height={CHART_HEIGHT}
             role="img"
             aria-label={`Bar chart of kcal per day${goal ? `, with the goal of ${formatKcal(goal)}` : ""}. The list below has the same values.`}
-            onPointerMove={(event) => setActive(dayAt(event))}
-            onPointerDown={(event) => setActive(dayAt(event))}
+            onPointerMove={(event) => setActive(indexAt(event))}
+            onPointerDown={(event) => setActive(indexAt(event))}
             onPointerLeave={() => setActive(null)}
             onPointerCancel={() => setActive(null)}
-            onClick={(event) => onOpenDay(days[dayAt(event)]!.day)}
+            onClick={(event) => onOpenDay(days[indexAt(event)]!.day)}
           >
             {/* Makes the empty parts of the chart respond too. */}
-            <rect width={width} height={BASELINE + PLOT.bottom} fill="transparent" />
+            <rect width={width} height={CHART_HEIGHT} fill="transparent" />
             {axisTicks(top).map((tick) => (
               <g key={tick}>
                 <line className="grid" x1={PLOT.left} x2={width} y1={y(tick)} y2={y(tick)} />
@@ -83,16 +75,11 @@ export function KcalChart({ days, goal, onOpenDay }: Props) {
                 />
               ) : null,
             )}
-            {days.map(({ day }, index) => {
-              const label = axisLabel(day, days.length);
-              // Leave out a label that would run past the edge.
-              if (!label || center(index) + 20 > width + 6) return null;
-              return (
-                <text key={day} className="axis" x={center(index)} y={BASELINE + 17} textAnchor="middle">
-                  {label}
-                </text>
-              );
-            })}
+            {dayLabels(days.map(({ day }) => day), width).map(({ day, x, label }) => (
+              <text key={day} className="axis" x={x} y={BASELINE + 17} textAnchor="middle">
+                {label}
+              </text>
+            ))}
             {goal !== null && <line className="goal" x1={PLOT.left} x2={width} y1={y(goal)} y2={y(goal)} />}
           </svg>
         )}
@@ -101,28 +88,8 @@ export function KcalChart({ days, goal, onOpenDay }: Props) {
   );
 }
 
-/** Every day for a week, Mondays for a month, and month starts for longer. */
-function axisLabel(day: string, dayCount: number): string | null {
-  if (dayCount <= 7) return formatWeekday(day);
-  if (dayCount <= 31) return isMonday(day) ? formatShortDay(day) : null;
-  return day.endsWith("-01") ? formatShortDay(day) : null;
-}
-
 /** Rounded at the value, square at the baseline. */
 function barPath(x: number, top: number, width: number, baseline: number): string {
   const r = Math.min(4, width / 2, baseline - top);
   return `M${x} ${baseline}V${top + r}q0 ${-r} ${r} ${-r}h${width - 2 * r}q${r} 0 ${r} ${r}V${baseline}z`;
-}
-
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
 }

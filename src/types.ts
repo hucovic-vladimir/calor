@@ -55,8 +55,21 @@ export type GoalPlan = {
   strengthTraining: boolean;
   /** Local calendar day, YYYY-MM-DD. */
   startDay: string;
+  /** Since when the user eats and moves this way, if that's earlier than the start day. */
+  since?: string;
+  /** The activity level the user chose, if `activity` was measured instead. */
+  chosenActivity?: number;
   /** Only when losing or gaining weight. */
   target: { weightKg: number; day: string } | null;
+};
+
+/** One per day. */
+export type WeighIn = {
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  weightKg: number;
+  /** ISO timestamp. Lets an import keep the newer copy. */
+  updatedAt: string;
 };
 
 export type LogEntry = {

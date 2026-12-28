@@ -98,7 +98,8 @@ export function BackupSection({ onImported }: Props) {
           </button>
           <p className="muted">
             Deletes what's on this device first: {count(data.entries.length, "entry", "entries")},{" "}
-            {count(data.userFoods.length, "added food", "added foods")} and your goals.
+            {count(data.userFoods.length, "added food", "added foods")}, {count(data.weights.length, "weigh-in", "weigh-ins")} and
+            your goals.
           </p>
           <button type="button" className="secondary" disabled={busy} onClick={() => setChosen(null)}>
             Cancel
@@ -121,7 +122,7 @@ function LastExport({ date }: { date: Date | null }) {
 }
 
 function Contents({ backup }: { backup: Backup }) {
-  const { entries, userFoods, goals, goalPlan } = backup;
+  const { entries, userFoods, goals, goalPlan, weights } = backup;
   const days = entries.map((entry) => entry.date).sort();
   const [first, last] = [days[0], days.at(-1)];
   const goalTexts = [
@@ -139,6 +140,7 @@ function Contents({ backup }: { backup: Backup }) {
           {first && last && `, from ${formatFullDate(first)} to ${formatFullDate(last)}`}
         </li>
         <li>{count(userFoods.length, "added food", "added foods")}</li>
+        {weights.length > 0 && <li>{count(weights.length, "weigh-in", "weigh-ins")}</li>}
         <li>{goalTexts.length > 0 ? `Goals: ${goalTexts.join(", ")}` : "No goals"}</li>
         {goalPlan && <li>{describePlan(goalPlan)}</li>}
       </ul>

@@ -21,6 +21,7 @@ const readDatabase = (page: Page) =>
     const result = {
       entries: await read("entries"),
       userFoods: await read("userFoods"),
+      weights: await read("weights"),
       goals: settings.find((item) => item.key === "goals")?.value,
       goalPlan: settings.find((item) => item.key === "goalPlan")?.value ?? null,
     };
@@ -113,6 +114,7 @@ test("an export includes what the goals were calculated from", async ({ page, br
   await expect(page.getByText("Goals updated")).toBeVisible();
   const before = await readDatabase(page);
   expect(before.goalPlan).toMatchObject({ kind: "recomposition", weightKg: 70.5 });
+  expect(before.weights).toMatchObject([{ weightKg: 70.5 }]);
   const file = await exportFile(page, isMobile);
 
   const empty = await browser.newContext();
@@ -121,6 +123,7 @@ test("an export includes what the goals were calculated from", async ({ page, br
   await chooseFile(fresh, file.text);
   const panel = fresh.getByRole("group", { name: "Import" });
   await expect(panel).toContainText("Recomposition");
+  await expect(panel).toContainText("1 weigh-in");
   await panel.getByRole("button", { name: "Merge" }).click();
   await expect(fresh.getByText("Data merged")).toBeVisible();
   expect(await readDatabase(fresh)).toEqual(before);
@@ -140,7 +143,7 @@ test("replacing removes other data first, and can be undone", async ({ page, isM
   const both = await readDatabase(page);
 
   await chooseFile(page, file.text);
-  await expect(page.getByText("Deletes what's on this device first: 2 entries, 0 added foods")).toBeVisible();
+  await expect(page.getByText("Deletes what's on this device first: 2 entries, 0 added foods, 0 weigh-ins")).toBeVisible();
   await page.getByRole("button", { name: "Replace" }).click();
   await expect(page.getByText("Data replaced")).toBeVisible();
   expect((await readDatabase(page)).entries.map((entry) => entry.name)).toEqual(["Rohlík tukový"]);

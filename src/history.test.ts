@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFoodFields, type FoodFields } from "./foods/food-input.ts";
-import { averageDay, axisTicks, summarizeDays } from "./history.ts";
+import { averageDay, axisTicks, rangeTicks, sumKcalByDay, summarizeDays, summarizeWeights } from "./history.ts";
 import type { LogEntry } from "./types.ts";
 
 const entry = (date: string, kcal: number, fat: number | null = 1): LogEntry => ({
@@ -93,5 +93,41 @@ describe("parseFoodFields", () => {
         fat: "Enter a number, or leave empty.",
       },
     });
+  });
+});
+
+describe("sumKcalByDay", () => {
+  it("has only days with entries", () => {
+    const entries = [entry("2026-12-20", 1000), entry("2026-12-20", 500), entry("2026-12-22", 70)];
+    expect([...sumKcalByDay(entries)]).toEqual([["2026-12-20", 1500], ["2026-12-22", 70]]);
+  });
+});
+
+describe("summarizeWeights", () => {
+  const weighIns = [1, 5, 9].map((day) => ({ date: `2026-12-0${day}`, weightKg: 80 - day / 10, updatedAt: "" }));
+
+  it("has a trend from the first to the last weigh-in", () => {
+    const days = summarizeWeights(weighIns, ["2026-11-30", "2026-12-01", "2026-12-03", "2026-12-09", "2026-12-10"]);
+    expect(days.map(({ weighedKg }) => weighedKg)).toEqual([null, 79.9, null, 79.1, null]);
+    expect(days.map(({ trendKg }) => trendKg !== null)).toEqual([false, true, true, true, false]);
+  });
+
+  it("has no trend with two weigh-ins", () => {
+    expect(summarizeWeights(weighIns.slice(0, 2), ["2026-12-01"])).toEqual([{ day: "2026-12-01", weighedKg: 79.9, trendKg: null }]);
+    expect(summarizeWeights([], ["2026-12-01"])).toEqual([{ day: "2026-12-01", weighedKg: null, trendKg: null }]);
+  });
+});
+
+describe("rangeTicks", () => {
+  it("has round values, and never makes a small range look big", () => {
+    expect(rangeTicks(80, 80)).toEqual({ bottom: 79, top: 81, ticks: [79, 79.5, 80, 80.5, 81] });
+    expect(rangeTicks(78.2, 85.1).ticks).toEqual([78, 80, 82, 84]);
+    for (const [min, max] of [[70, 71.3], [55.5, 90], [60, 62.5]] as const) {
+      const { bottom, top, ticks } = rangeTicks(min, max);
+      expect(bottom).toBeLessThan(min);
+      expect(top).toBeGreaterThan(max);
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      expect(ticks.length).toBeLessThanOrEqual(6);
+    }
   });
 });

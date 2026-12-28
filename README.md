@@ -63,6 +63,8 @@ Upload before pushing a new `foods.json`, or the app will ask for photos that ar
 
 Maintenance calories are the Mifflin-St Jeor equation times an activity level. Calories for a target weight and date come from the weight model behind the [NIH Body Weight Planner](https://www.niddk.nih.gov/bwp), written again here from its published equations. On 28 December 2026 it was compared with the planner for six made-up people: within 1% for keeping a weight, 1 to 4% for reaching one, and 5% for a target only 60 days away. The planner also counts the water lost in the first weeks, which this one leaves out.
 
+Weigh-ins correct the maintenance calories. `src/goals/measure.ts` looks for the value that best explains the weigh-ins, given the logged food, with the same weight model. The formula counts as a first guess, and early water changes are estimated separately. This is close to [the NIH's own method](https://doi.org/10.3945/ajcn.111.014399), and `measure.test.ts` checks that both agree within 100 kcal. The same file simulates people with noisy scales and forgotten days: the typical error falls from about 310 kcal with the formula to 180 to 240 after 4 weeks and 80 to 120 after 8. Real people will be less exact, because the simulation uses the same model.
+
 Protein amounts, the share of fat, and the limits on speed and calories are choices within published ranges. `src/goals/plan.ts` says which ones are our own.
 
 ## Data licences

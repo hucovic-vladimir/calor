@@ -169,6 +169,32 @@ describe("parsePlanFields", () => {
     expect(Object.keys(errorsOf({ ...rest, kind: "gain" })).sort()).toEqual(["targetDay", "targetWeight"]);
   });
 
+  it("keeps counting from the same day while the goal and activity stay the same", () => {
+    const later = addDays(TODAY, 20);
+    const continueFrom = (previous: GoalPlan, change: Partial<PlanFields>) => {
+      const result = parsePlanFields({ ...fields, ...change }, later, { previous, measuredActivity: 1.473 });
+      if ("errors" in result) throw new Error(JSON.stringify(result.errors));
+      const { activity, since, chosenActivity } = result.plan;
+      return { activity, since, chosenActivity };
+    };
+    const fresh = { since: undefined, chosenActivity: undefined };
+    expect(continueFrom(man, { targetWeight: "79" })).toEqual({ ...fresh, activity: 1.6, since: TODAY });
+    expect(continueFrom(man, { activity: 1.8 })).toEqual({ ...fresh, activity: 1.8 });
+    expect(continueFrom(man, { kind: "maintain" })).toEqual({ ...fresh, activity: 1.6 });
+
+    expect(continueFrom(man, { activity: "measured" })).toEqual({ activity: 1.473, since: TODAY, chosenActivity: 1.6 });
+    const measured: GoalPlan = { ...man, startDay: addDays(TODAY, 10), activity: 1.5, since: TODAY, chosenActivity: 1.6 };
+    expect(continueFrom(measured, { activity: "measured" })).toEqual({ activity: 1.473, since: TODAY, chosenActivity: 1.6 });
+    // Back to the level chosen first.
+    expect(continueFrom(measured, {})).toEqual({ ...fresh, activity: 1.6, since: TODAY });
+    // For another goal, what was measured is the new first guess.
+    expect(continueFrom(measured, { kind: "maintain", activity: "measured" })).toEqual({ ...fresh, activity: 1.473 });
+  });
+
+  it("can't use a measurement that isn't there", () => {
+    expect(errorsOf({ activity: "measured" })).toEqual({ activity: "Choose one." });
+  });
+
   it("is only for adults", () => {
     expect(errorsOf({ age: "17" }).age).toContain("only for adults");
     expect(errorsOf({ age: "101" }).age).toContain("18 to 100");

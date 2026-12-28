@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { PreviousGoals } from "./components/GoalNote.tsx";
 import { Toast } from "./components/Toast.tsx";
 import { formatDay, isDay, useToday } from "./dates.ts";
 import { parseBarcode } from "./foods/barcode.ts";
 import { useCatalog } from "./foods/catalog.ts";
+import { measure } from "./goals/measure.ts";
+import { sumKcalByDay } from "./history.ts";
 import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offline.ts";
 import { useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
@@ -15,13 +18,15 @@ import { MyFoods } from "./screens/MyFoods.tsx";
 import { Scan, type ScannedProduct } from "./screens/Scan.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Today } from "./screens/Today.tsx";
+import { Weight } from "./screens/Weight.tsx";
 import {
   importData,
   restoreEntry,
   restoreUserFood,
+  restoreWeighIn,
   saveGoalPlan,
   useFoodUsage,
-  useGoalPlan,
+  useGoalRecords,
   useGoals,
   useUserFoods,
 } from "./storage/index.ts";
@@ -36,7 +41,13 @@ export function App() {
   const today = useToday();
   const usage = useFoodUsage();
   const goals = useGoals();
-  const goalPlan = useGoalPlan();
+  const goalRecords = useGoalRecords(today);
+  const { plan: goalPlan, weighIns } = goalRecords ?? {};
+  const measured = useMemo(() => {
+    if (!goalRecords) return undefined;
+    const { plan, weighIns, entries } = goalRecords;
+    return plan && measure(plan, weighIns, sumKcalByDay(entries), today);
+  }, [goalRecords, today]);
   const userFoods = useUserFoods();
   const catalog = useCatalog(userFoods);
   const offline = useOffline();
@@ -59,6 +70,7 @@ export function App() {
   // A new id for each one restarts the countdown.
   const offerUndo = (message: ReactNode, undo: () => Promise<void>) =>
     setUndoable((current) => ({ id: (current?.id ?? 0) + 1, message, undo }));
+  const offerGoalsUndo = ({ plan, goals }: PreviousGoals) => offerUndo("Goals updated", () => saveGoalPlan(plan, goals));
   const deletedMessage = (name: string) => (
     <>
       Deleted <span lang="cs">{name}</span>
@@ -106,16 +118,29 @@ export function App() {
       case "/my-foods":
         return <MyFoods userFoods={userFoods} />;
       case "/goal-plan":
-        if (!goals || goalPlan === undefined) return null;
+        if (!goals || goalPlan === undefined || !weighIns || measured === undefined) return null;
         return (
           <GoalPlan
-            {...{ today, goals }}
+            {...{ today, goals, weighIns, measured }}
             saved={goalPlan}
-            onSaved={(previous) => offerUndo("Goals updated", () => saveGoalPlan(previous.plan, previous.goals))}
+            useMeasured={param("use") === "measured"}
+            onSaved={offerGoalsUndo}
           />
         );
+      case "/weight": {
+        if (!weighIns || measured === undefined) return null;
+        const past = day && day < today ? day : null;
+        return (
+          <Weight
+            day={past}
+            dayLabel={past && formatDay(past)}
+            {...{ today, weighIns, measured }}
+            onDeleted={(weighIn) => offerUndo("Weight deleted", () => restoreWeighIn(weighIn))}
+          />
+        );
+      }
       case "/history":
-        return <History today={today} range={param("days")} goals={goals} />;
+        return <History today={today} range={param("days")} {...{ goals, weighIns }} />;
       case "/settings":
         return (
           <Settings
@@ -124,7 +149,14 @@ export function App() {
           />
         );
       default:
-        return <Today day={day ?? today} today={today} goals={goals} foods={catalog.foods} />;
+        return (
+          <Today
+            day={day ?? today}
+            {...{ today, goals, goalPlan, weighIns, measured }}
+            foods={catalog.foods}
+            onGoalsUpdated={offerGoalsUndo}
+          />
+        );
     }
   }
 

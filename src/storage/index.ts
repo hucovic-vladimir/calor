@@ -4,9 +4,10 @@
  */
 import { useLiveQuery } from "dexie-react-hooks";
 import { mergeBackup, type BackupData, type ImportMode } from "../backup.ts";
-import { localDay } from "../dates.ts";
+import { addDays, localDay } from "../dates.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
-import type { Food, GoalPlan, Goals, LogEntry, UserFood } from "../types.ts";
+import { firstNeededDay } from "../goals/measure.ts";
+import type { Food, GoalPlan, Goals, LogEntry, UserFood, WeighIn } from "../types.ts";
 import { db } from "./db.ts";
 
 /** `day` is null for "today", decided at the moment of saving. */
@@ -110,30 +111,33 @@ async function readGoalPlan(): Promise<GoalPlan | null> {
 }
 
 async function readBackupData(): Promise<BackupData> {
-  const [entries, userFoods, goals, goalPlan] = await Promise.all([
+  const [entries, userFoods, goals, goalPlan, weights] = await Promise.all([
     db.entries.toArray(),
     db.userFoods.toArray(),
     readGoals(),
     readGoalPlan(),
+    db.weights.toArray(),
   ]);
-  return { entries, userFoods, goals, goalPlan };
+  return { entries, userFoods, goals, goalPlan, weights };
 }
 
 /** Everything an export contains. `undefined` while loading. */
 export function useBackupData(): BackupData | undefined {
-  return useLiveQuery(() => db.transaction("r", db.entries, db.userFoods, db.settings, readBackupData));
+  return useLiveQuery(() => db.transaction("r", db.entries, db.userFoods, db.settings, db.weights, readBackupData));
 }
 
 /** All or nothing: if any part fails, the whole transaction is rolled back. */
 export async function importData(incoming: BackupData, mode: ImportMode): Promise<void> {
-  await db.transaction("rw", db.entries, db.userFoods, db.settings, async () => {
+  await db.transaction("rw", db.entries, db.userFoods, db.settings, db.weights, async () => {
     const next = mode === "merge" ? mergeBackup(await readBackupData(), incoming) : incoming;
     if (mode === "replace") {
       await db.entries.clear();
       await db.userFoods.clear();
+      await db.weights.clear();
     }
     await db.entries.bulkPut(next.entries);
     await db.userFoods.bulkPut(next.userFoods);
+    await db.weights.bulkPut(next.weights);
     await db.settings.put({ key: "goals", value: next.goals });
     await db.settings.put({ key: "goalPlan", value: next.goalPlan });
   });
@@ -172,17 +176,38 @@ export function useGoals(): Goals | undefined {
   return useLiveQuery(readGoals);
 }
 
-/** Replaces the goals, together with what they were calculated from. */
-export async function saveGoalPlan(plan: GoalPlan | null, goals: Goals): Promise<void> {
-  await db.transaction("rw", db.settings, async () => {
+/** Replaces the goals, together with what they were calculated from. `weighedKg` is saved as the weigh-in for the start day. */
+export async function saveGoalPlan(plan: GoalPlan | null, goals: Goals, weighedKg?: number): Promise<void> {
+  await db.transaction("rw", db.settings, db.weights, async () => {
+    if (plan && weighedKg !== undefined) await saveWeighIn(plan.startDay, weighedKg);
     await db.settings.put({ key: "goals", value: goals });
     await db.settings.put({ key: "goalPlan", value: plan });
   });
 }
 
-/** `undefined` while loading, `null` if the goals were never calculated. */
-export function useGoalPlan(): GoalPlan | null | undefined {
-  return useLiveQuery(readGoalPlan);
+export type GoalRecords = {
+  /** `null` if the goals were never calculated. */
+  plan: GoalPlan | null;
+  /** Oldest first. */
+  weighIns: WeighIn[];
+  /** Only those that are needed to check the plan. */
+  entries: LogEntry[];
+};
+
+/** Read together, so that they always belong to each other. `undefined` while loading. */
+export function useGoalRecords(today: string): GoalRecords | undefined {
+  return useLiveQuery(
+    () =>
+      db.transaction("r", db.settings, db.weights, db.entries, async () => {
+        const plan = await readGoalPlan();
+        const weighIns = await db.weights.orderBy("date").toArray();
+        if (!plan) return { plan, weighIns, entries: [] };
+        const [from, to] = [firstNeededDay(plan, today), addDays(today, -1)];
+        const entries = from > to ? [] : await db.entries.where("date").between(from, to, true, true).toArray();
+        return { plan, weighIns, entries };
+      }),
+    [today],
+  );
 }
 
 /** Hides the note about a passed target date. A later plan has another date, so it gets its own note. */
@@ -193,4 +218,28 @@ export async function dismissPlanEnd(targetDay: string): Promise<void> {
 /** The dismissed target date. `undefined` while loading, `null` if there is none. */
 export function useDismissedPlanEnd(): string | null | undefined {
   return useLiveQuery(async () => ((await db.settings.get("dismissedPlanEnd"))?.value as string | undefined) ?? null);
+}
+
+/** "Not now" for corrected goals. */
+export async function dismissCorrection(day: string): Promise<void> {
+  await db.settings.put({ key: "dismissedCorrection", value: day });
+}
+
+/** The day corrected goals were last turned down. `undefined` while loading, `null` if they never were. */
+export function useDismissedCorrection(): string | null | undefined {
+  return useLiveQuery(async () => ((await db.settings.get("dismissedCorrection"))?.value as string | undefined) ?? null);
+}
+
+/** Replaces the day's weight if there is one. */
+export async function saveWeighIn(date: string, weightKg: number): Promise<void> {
+  await db.weights.put({ date, weightKg, updatedAt: new Date().toISOString() });
+}
+
+export async function deleteWeighIn(date: string): Promise<void> {
+  await db.weights.delete(date);
+}
+
+/** Undoes a delete. */
+export async function restoreWeighIn(weighIn: WeighIn): Promise<void> {
+  await db.weights.put(weighIn);
 }

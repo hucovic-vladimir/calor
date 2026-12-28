@@ -297,13 +297,31 @@ h1 .detail {
   font-variant-numeric: tabular-nums;
 }
 
-.goal-key {
+.chart-key {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 0.375rem;
   color: var(--muted);
   font-size: 0.9375rem;
+}
+
+.chart .dot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.chart .dot.active {
+  fill: var(--muted);
+}
+
+.chart .trend {
+  fill: none;
+  stroke: var(--data);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .averages {
@@ -316,6 +334,28 @@ h1 .detail {
   margin-top: 0;
 }
 
+/* Weight */
+
+.weight-row {
+  margin-bottom: 1rem;
+}
+
+.weight-chart {
+  margin-top: 0;
+}
+
+/* The legend always has its own line, so the chart doesn't move while the text above it changes. */
+.weight-chart figcaption {
+  display: grid;
+  gap: 0;
+}
+
+.goal-check {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 1.5rem;
+}
+
 /* Settings */
 
 .settings {
@@ -326,6 +366,10 @@ h1 .detail {
 .settings section {
   display: grid;
   gap: 0.5rem;
+}
+
+.row-end strong {
+  color: var(--ink);
 }
 
 .row-end {

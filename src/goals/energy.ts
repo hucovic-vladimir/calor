@@ -41,8 +41,8 @@ function bodyFatKg({ sex, age, heightCm, weightKg }: Body): number {
   return (Math.max(percent, 3) / 100) * weightKg;
 }
 
-/** The weight after eating the same amount every day. `activity` is total energy divided by resting energy. */
-export function weightAfter(body: Body, activity: number, intake: number, days: number): number {
+/** A body that can be fed one day at a time. `activity` is total energy divided by resting energy. */
+function simulate(body: Body, activity: number) {
   const resting = restingKcal(body);
   const maintenance = resting * activity;
   let fat = bodyFatKg(body);
@@ -54,16 +54,37 @@ export function weightAfter(body: Body, activity: number, intake: number, days: 
   // The constant in equation 5. Makes the weight stable when eating at maintenance.
   const constant = (1 - DIGESTION) * maintenance - burn();
 
-  for (let day = 0; day < days; day++) {
-    adaptation += (ADAPTATION * (intake - maintenance) - adaptation) / ADAPTATION_DAYS;
-    const leanShare = PARTITION / (PARTITION + fat);
-    const buildCost = (FAT_COST * (1 - leanShare)) / FAT_ENERGY + (LEAN_COST * leanShare) / LEAN_ENERGY;
-    // Equation 9: energy spent depends on the tissue change, which depends on the energy spent.
-    const spent = (constant + burn() + DIGESTION * intake + adaptation + buildCost * intake) / (1 + buildCost);
-    fat += ((1 - leanShare) * (intake - spent)) / FAT_ENERGY;
-    lean += (leanShare * (intake - spent)) / LEAN_ENERGY;
-  }
-  return fat + lean;
+  return {
+    weight: () => fat + lean,
+    eat(intake: number) {
+      adaptation += (ADAPTATION * (intake - maintenance) - adaptation) / ADAPTATION_DAYS;
+      const leanShare = PARTITION / (PARTITION + fat);
+      const buildCost = (FAT_COST * (1 - leanShare)) / FAT_ENERGY + (LEAN_COST * leanShare) / LEAN_ENERGY;
+      // Equation 9: energy spent depends on the tissue change, which depends on the energy spent.
+      const spent = (constant + burn() + DIGESTION * intake + adaptation + buildCost * intake) / (1 + buildCost);
+      fat += ((1 - leanShare) * (intake - spent)) / FAT_ENERGY;
+      lean += (leanShare * (intake - spent)) / LEAN_ENERGY;
+    },
+  };
+}
+
+/** The weight after eating the same amount every day. */
+export function weightAfter(body: Body, activity: number, intake: number, days: number): number {
+  const { eat, weight } = simulate(body, activity);
+  for (let day = 0; day < days; day++) eat(intake);
+  return weight();
+}
+
+/** The weight on the morning of each day, and on the morning after the last one. */
+export function dailyWeights(body: Body, activity: number, intakes: readonly number[]): number[] {
+  const { eat, weight } = simulate(body, activity);
+  return [
+    weight(),
+    ...intakes.map((intake) => {
+      eat(intake);
+      return weight();
+    }),
+  ];
 }
 
 /** The daily calories that lead to a weight in a number of days. */

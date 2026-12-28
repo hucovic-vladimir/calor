@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { LogEntry, UserFood } from "../types.ts";
+import type { GoalPlan, LogEntry, UserFood, WeighIn } from "../types.ts";
 
 type Setting = { key: string; value: unknown };
 
@@ -7,13 +7,14 @@ type Setting = { key: string; value: unknown };
  * The user's own data. The food lists shipped with the app are read-only and
  * never stored here.
  *
- * To change the schema, add a `version(2)` with an upgrade function. Never
- * edit a version that has been released.
+ * To change the schema, add another version, with an upgrade function if data
+ * has to move. Never edit a version that has been released.
  */
 class CalorDb extends Dexie {
   entries!: EntityTable<LogEntry, "id">;
   userFoods!: EntityTable<UserFood, "id">;
   settings!: EntityTable<Setting, "key">;
+  weights!: EntityTable<WeighIn, "date">;
 
   constructor() {
     super("calor");
@@ -22,6 +23,16 @@ class CalorDb extends Dexie {
       userFoods: "id, code",
       settings: "key",
     });
+    this.version(2)
+      .stores({ weights: "date" })
+      .upgrade(async (transaction) => {
+        // The weight the goals were calculated from is the first weigh-in.
+        const saved = await transaction.table<Setting>("settings").get("goalPlan");
+        const plan = saved?.value as GoalPlan | null | undefined;
+        if (!plan) return;
+        const weighIn: WeighIn = { date: plan.startDay, weightKg: plan.weightKg, updatedAt: new Date().toISOString() };
+        await transaction.table<WeighIn>("weights").put(weighIn);
+      });
   }
 }
 
