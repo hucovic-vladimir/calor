@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 
 /**
  * A minimal router on the History API, so the browser's back gesture works.
- * Each history entry stores how many steps it is above a tab screen (Today,
- * History or Settings), so that saving can close everything opened from it.
+ * Each history entry stores how many steps it is above a tab screen (Food,
+ * Habits, History or Settings), so that saving can close everything opened from it.
  */
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
@@ -57,7 +57,20 @@ export function useLocation(): URL {
   return new URL(useSyncExternalStore(subscribe, () => window.location.href));
 }
 
-type Screen = "/" | "/add" | "/scan" | "/entry" | "/history" | "/settings" | "/my-foods" | "/food" | "/goal-plan" | "/weight";
+type Screen =
+  | "/"
+  | "/add"
+  | "/scan"
+  | "/entry"
+  | "/food"
+  | "/weight"
+  | "/habits"
+  | "/habit"
+  | "/habit-form"
+  | "/history"
+  | "/settings"
+  | "/my-foods"
+  | "/goal-plan";
 
 /** Builds an app address, leaving out parameters that are null. */
 export function path(screen: Screen, params: Record<string, string | null> = {}): string {

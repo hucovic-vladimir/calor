@@ -98,8 +98,8 @@ export function BackupSection({ onImported }: Props) {
           </button>
           <p className="muted">
             Deletes what's on this device first: {count(data.entries.length, "entry", "entries")},{" "}
-            {count(data.userFoods.length, "added food", "added foods")}, {count(data.weights.length, "weigh-in", "weigh-ins")} and
-            your goals.
+            {count(data.userFoods.length, "added food", "added foods")}, {count(data.weights.length, "weigh-in", "weigh-ins")},{" "}
+            {count(data.habits.length, "habit", "habits")} with their history, and your goals.
           </p>
           <button type="button" className="secondary" disabled={busy} onClick={() => setChosen(null)}>
             Cancel
@@ -122,7 +122,7 @@ function LastExport({ date }: { date: Date | null }) {
 }
 
 function Contents({ backup }: { backup: Backup }) {
-  const { entries, userFoods, goals, goalPlan, weights } = backup;
+  const { entries, userFoods, goals, goalPlan, weights, habits, habitChecks } = backup;
   const days = entries.map((entry) => entry.date).sort();
   const [first, last] = [days[0], days.at(-1)];
   const goalTexts = [
@@ -141,6 +141,11 @@ function Contents({ backup }: { backup: Backup }) {
         </li>
         <li>{count(userFoods.length, "added food", "added foods")}</li>
         {weights.length > 0 && <li>{count(weights.length, "weigh-in", "weigh-ins")}</li>}
+        {habits.length > 0 && (
+          <li>
+            {count(habits.length, "habit", "habits")}, done {count(habitChecks.length, "time", "times")}
+          </li>
+        )}
         <li>{goalTexts.length > 0 ? `Goals: ${goalTexts.join(", ")}` : "No goals"}</li>
         {goalPlan && <li>{describePlan(goalPlan)}</li>}
       </ul>

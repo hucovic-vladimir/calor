@@ -64,7 +64,7 @@ test("the goals reach Today, and the form is remembered", async ({ page }) => {
   await expect(page.getByLabel("Target date")).toBeHidden();
   await page.getByLabel("No", { exact: true }).check();
   await useAndSave(page);
-  await tab(page, "Today");
+  await tab(page, "Food");
   await expect(page.getByTestId("goal-kcal")).toHaveText("2,930 left of 2,930");
 
   await page.reload();

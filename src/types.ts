@@ -72,6 +72,50 @@ export type WeighIn = {
   updatedAt: string;
 };
 
+/** When a habit is on the list. */
+export type HabitSchedule = {
+  /** The first local calendar day it applies to, YYYY-MM-DD. */
+  from: string;
+  /** Local time it should be done by, HH:MM. `null` means any time that day. */
+  time: string | null;
+  /** 1 is Monday, 7 is Sunday. Sorted, and never empty. */
+  weekdays: number[];
+};
+
+/** Only used for habits with a time. */
+export type HabitReminders = {
+  /** `null` means no reminder ahead of the time. */
+  beforeMinutes: number | null;
+  atTime: boolean;
+  /** How often to remind again until the habit is done. `null` means never. */
+  repeatMinutes: number | null;
+  /** `null` means until the day ends. */
+  maxRepeats: number | null;
+};
+
+export type Habit = {
+  id: string;
+  name: string;
+  /** Oldest first, and never empty. A change adds an item, so past days keep the rules they had. */
+  schedule: HabitSchedule[];
+  reminders: HabitReminders;
+  /** ISO timestamp. */
+  createdAt: string;
+  /** ISO timestamp. Lets an import keep the newer copy. */
+  updatedAt: string;
+};
+
+/** A habit that was done on a day. One per habit and day. */
+export type HabitCheck = {
+  habitId: string;
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  /** Local time it was checked off, HH:MM. `null` if that happened on a later day. */
+  time: string | null;
+  /** ISO timestamp. Lets an import keep the newer copy. */
+  updatedAt: string;
+};
+
 export type LogEntry = {
   id: string;
   /** Local calendar day, YYYY-MM-DD. */

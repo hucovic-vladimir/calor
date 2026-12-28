@@ -12,6 +12,9 @@ import { AddFood } from "./screens/AddFood.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
 import { EditFood, NewFood } from "./screens/FoodForm.tsx";
 import { GoalPlan } from "./screens/GoalPlan.tsx";
+import { Habit } from "./screens/Habit.tsx";
+import { HabitForm } from "./screens/HabitForm.tsx";
+import { Habits } from "./screens/Habits.tsx";
 import { History } from "./screens/History.tsx";
 import { LogFood } from "./screens/LogFood.tsx";
 import { MyFoods } from "./screens/MyFoods.tsx";
@@ -22,17 +25,20 @@ import { Weight } from "./screens/Weight.tsx";
 import {
   importData,
   restoreEntry,
+  restoreHabit,
+  restoreHabitCheck,
   restoreUserFood,
   restoreWeighIn,
   saveGoalPlan,
   useFoodUsage,
   useGoalRecords,
   useGoals,
+  useHabitRecords,
   useUserFoods,
 } from "./storage/index.ts";
 
 const UNDO_SECONDS = 10;
-const TABS = ["/", "/history", "/settings"];
+const TABS = ["/", "/habits", "/history", "/settings"];
 
 type Undoable = { id: number; message: ReactNode; undo: () => Promise<void> };
 
@@ -48,6 +54,7 @@ export function App() {
     const { plan, weighIns, entries } = goalRecords;
     return plan && measure(plan, weighIns, sumKcalByDay(entries), today);
   }, [goalRecords, today]);
+  const habitRecords = useHabitRecords();
   const userFoods = useUserFoods();
   const catalog = useCatalog(userFoods);
   const offline = useOffline();
@@ -136,6 +143,31 @@ export function App() {
             dayLabel={past && formatDay(past)}
             {...{ today, weighIns, measured }}
             onDeleted={(weighIn) => offerUndo("Weight deleted", () => restoreWeighIn(weighIn))}
+          />
+        );
+      }
+      case "/habits":
+        return (
+          <Habits
+            day={day && day < today ? day : today}
+            {...{ today }}
+            records={habitRecords}
+            onUnchecked={({ name }, check) => offerUndo(`Unchecked ${name}`, () => restoreHabitCheck(check))}
+          />
+        );
+      case "/habit":
+        return habitRecords && <Habit id={param("id") ?? ""} {...{ today }} records={habitRecords} />;
+      case "/habit-form": {
+        const id = param("id");
+        if (id === null) return <HabitForm key="new" habit={undefined} />;
+        if (!habitRecords) return null;
+        const habit = habitRecords.habits.find((item) => item.id === id);
+        if (!habit) return <Habit {...{ id, today }} records={habitRecords} />;
+        return (
+          <HabitForm
+            key={id}
+            habit={habit}
+            onDeleted={(checks) => offerUndo(`Deleted ${habit.name}`, () => restoreHabit(habit, checks))}
           />
         );
       }

@@ -6,6 +6,15 @@ export function localDay(date: Date = new Date()): string {
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1, 2)}-${pad(date.getDate(), 2)}`;
 }
 
+/** The phone's local time, HH:MM. */
+export function localTime(date: Date = new Date()): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+export function isTime(text: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+}
+
 /** Midday, so that daylight saving changes can't shift the day. */
 function middayOf(day: string): Date {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
@@ -44,13 +53,23 @@ export function formatShortDay(day: string): string {
   return middayOf(day).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+/** For example "Dec". */
+export function formatMonth(day: string): string {
+  return middayOf(day).toLocaleDateString("en-GB", { month: "short" });
+}
+
 /** For example "Thu". */
 export function formatWeekday(day: string): string {
   return middayOf(day).toLocaleDateString("en-GB", { weekday: "short" });
 }
 
+/** 1 is Monday, 7 is Sunday. */
+export function weekdayOf(day: string): number {
+  return middayOf(day).getDay() || 7;
+}
+
 export function isMonday(day: string): boolean {
-  return middayOf(day).getDay() === 1;
+  return weekdayOf(day) === 1;
 }
 
 export function relativeDay(day: string, today: string): string | null {
@@ -61,16 +80,22 @@ export function relativeDay(day: string, today: string): string | null {
 }
 
 /** Today's date, kept current while the app stays open past midnight. */
-export function useToday(): string {
-  const [today, setToday] = useState(() => localDay());
+export const useToday = (): string => useClock(localDay);
+
+/** The time, HH:MM, kept current while the app stays open. */
+export const useTime = (): string => useClock(localTime);
+
+/** `read` has to stay the same function. */
+function useClock(read: () => string): string {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    const update = () => setToday(localDay());
-    const timer = setInterval(update, 30_000);
+    const update = () => setValue(read());
+    const timer = setInterval(update, 15_000);
     document.addEventListener("visibilitychange", update);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
-  return today;
+  }, [read]);
+  return value;
 }

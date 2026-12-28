@@ -1,10 +1,10 @@
+import { DayHeader } from "../components/DayHeader.tsx";
 import { GoalNote, type PreviousGoals } from "../components/GoalNote.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { InstallNote } from "../components/InstallNote.tsx";
 import { Photo } from "../components/Photo.tsx";
 import { Meter } from "../components/Meter.tsx";
 import { TabBar } from "../components/TabBar.tsx";
-import { addDays, formatDay, relativeDay } from "../dates.ts";
 import type { Catalog } from "../foods/catalog.ts";
 import type { Measurement } from "../goals/measure.ts";
 import { formatKg } from "../goals/plan.ts";
@@ -28,23 +28,12 @@ type Props = {
 type Foods = Catalog["foods"];
 
 export function Today({ day, today, goals, goalPlan: plan, weighIns, measured, foods, onGoalsUpdated }: Props) {
-  const showDay = (target: string) => replaceScreen(path("/", { day: target === today ? null : target }));
-  const relative = relativeDay(day, today);
-
   return (
     <>
-      <header className="day-header">
-        <button type="button" className="icon-button" aria-label="Previous day" onClick={() => showDay(addDays(day, -1))}>
-          <Icon name="back" />
-        </button>
-        <h1 aria-live="polite">
-          {relative ?? formatDay(day)}
-          {relative && <span className="detail">{formatDay(day)}</span>}
-        </h1>
-        <button type="button" className="icon-button" aria-label="Next day" onClick={() => showDay(addDays(day, 1))}>
-          <Icon name="forward" />
-        </button>
-      </header>
+      <DayHeader
+        {...{ day, today }}
+        onChange={(target) => replaceScreen(path("/", { day: target === today ? null : target }))}
+      />
 
       {/* Keyed by day, so one day's entries never show under another date. */}
       <main>
@@ -57,7 +46,7 @@ export function Today({ day, today, goals, goalPlan: plan, weighIns, measured, f
         )}
       </main>
 
-      <TabBar current={day === today ? "today" : null} day={day === today ? null : day} />
+      <TabBar current={day === today ? "food" : null} day={day === today ? null : day} />
     </>
   );
 }

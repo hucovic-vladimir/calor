@@ -22,6 +22,8 @@ const readDatabase = (page: Page) =>
       entries: await read("entries"),
       userFoods: await read("userFoods"),
       weights: await read("weights"),
+      habits: await read("habits"),
+      habitChecks: await read("habitChecks"),
       goals: settings.find((item) => item.key === "goals")?.value,
       goalPlan: settings.find((item) => item.key === "goalPlan")?.value ?? null,
     };
@@ -96,7 +98,7 @@ test("exporting, clearing everything and importing brings it all back", async ({
   await expect(fresh.getByText("Data merged")).toBeVisible();
   expect(await readDatabase(fresh)).toEqual(before);
   await expect(fresh.getByLabel("Energy in kcal")).toHaveValue("2000");
-  await tab(fresh, "Today");
+  await tab(fresh, "Food");
   await expect(fresh.getByTestId("total-kcal")).toHaveText("100 kcal");
   await empty.close();
 });
@@ -131,13 +133,43 @@ test("an export includes what the goals were calculated from", async ({ page, br
   await empty.close();
 });
 
+test("an export includes habits and when they were done", async ({ page, browser, isMobile }) => {
+  await page.goto("/habits");
+  await page.getByRole("button", { name: "Add habit" }).click();
+  await page.getByLabel("Name").fill("Číst");
+  await page.getByLabel("Do it by").fill("23:59");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("checkbox", { name: "Číst" }).click();
+  await expect(page.getByRole("checkbox", { name: "Číst" })).toBeChecked();
+  await tab(page, "Settings");
+  const before = await readDatabase(page);
+  expect(before.habits).toMatchObject([{ name: "Číst" }]);
+  expect(before.habitChecks).toHaveLength(1);
+  const file = await exportFile(page, isMobile);
+
+  const empty = await browser.newContext();
+  const fresh = await empty.newPage();
+  await fresh.goto("/settings");
+  await chooseFile(fresh, file.text);
+  const panel = fresh.getByRole("group", { name: "Import" });
+  await expect(panel).toContainText("1 habit, done 1 time");
+  await expect(panel).toContainText("0 habits with their history, and your goals.");
+  await panel.getByRole("button", { name: "Replace" }).click();
+  await expect(fresh.getByText("Data replaced")).toBeVisible();
+  expect(await readDatabase(fresh)).toMatchObject({ habits: before.habits, habitChecks: before.habitChecks });
+  await fresh.getByRole("button", { name: "Undo" }).click();
+  await expect(fresh.getByText("Data replaced")).toBeHidden();
+  expect(await readDatabase(fresh)).toMatchObject({ habits: [], habitChecks: [] });
+  await empty.close();
+});
+
 test("replacing removes other data first, and can be undone", async ({ page, isMobile }) => {
   await useFoods(page);
   await page.goto("/");
   await logFood(page, "rohlik", "Rohlík tukový", "40");
   await tab(page, "Settings");
   const file = await exportFile(page, isMobile);
-  await tab(page, "Today");
+  await tab(page, "Food");
   await logFood(page, "jogurt", "Bílý jogurt", "100");
   await tab(page, "Settings");
   const both = await readDatabase(page);

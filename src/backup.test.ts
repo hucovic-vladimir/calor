@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BackupError, mergeBackup, parseBackup, serializeBackup, type BackupData } from "./backup.ts";
-import type { GoalPlan, LogEntry, UserFood, WeighIn } from "./types.ts";
+import { DEFAULT_REMINDERS } from "./habits/habits.ts";
+import type { GoalPlan, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "./types.ts";
 
 const per100 = { kcal: 250, protein: 9, carbs: null, fat: 0 };
 const entry = (id: string, updatedAt = "2026-12-24T10:00:00.000Z", amount = 40): LogEntry => ({
@@ -29,7 +30,26 @@ const data: BackupData = {
   goals: { kcal: 2000, protein: null, carbs: null, fat: null },
   goalPlan: null,
   weights: [],
+  habits: [],
+  habitChecks: [],
 };
+const habit = (id: string, name: string, updatedAt = "2026-12-24T10:00:00Z"): Habit => ({
+  id,
+  name,
+  schedule: [
+    { from: "2026-12-01", time: "08:00", weekdays: [1, 2, 3, 4, 5, 6, 7] },
+    { from: "2026-12-20", time: null, weekdays: [1, 5] },
+  ],
+  reminders: DEFAULT_REMINDERS,
+  createdAt: "2026-12-01T10:00:00Z",
+  updatedAt,
+});
+const habitCheck = (habitId: string, date: string, time: string | null, updatedAt = "2026-12-24T10:00:00Z"): HabitCheck => ({
+  habitId,
+  date,
+  time,
+  updatedAt,
+});
 const weighIn = (date: string, weightKg: number, updatedAt: string): WeighIn => ({ date, weightKg, updatedAt });
 const goalPlan: GoalPlan = {
   kind: "lose",
@@ -91,6 +111,39 @@ describe("export and import", () => {
     expect(() => parseBackup(damaged({ weights: [weights[0], weights[0]] }))).toThrow("weight 2 is repeated");
     expect(() => parseBackup(damaged({ weights: null }))).toThrow("weight list");
     expect(() => parseBackup(damaged({ goalPlan: { ...measured, since: 5 } }))).toThrow("goal plan, first day");
+  });
+
+  it("keeps habits, and reads files from before they existed", () => {
+    const habits = [habit("h1", "Číst")];
+    const habitChecks = [habitCheck("h1", "2026-12-19", "07:42"), habitCheck("h1", "2026-12-21", null)];
+    const text = serializeBackup({ ...data, habits, habitChecks }, new Date());
+    expect(parseBackup(text)).toMatchObject({ habits, habitChecks });
+    const { habits: _, habitChecks: __, ...old } = exported();
+    expect(parseBackup(JSON.stringify(old))).toMatchObject({ habits: [], habitChecks: [] });
+
+    const damaged = (change: object) => JSON.stringify({ ...JSON.parse(text), ...change });
+    const withHabit = (change: object) => damaged({ habits: [{ ...habits[0], ...change }] });
+    const withRules = (change: object) => withHabit({ schedule: [{ ...habits[0]!.schedule[0], ...change }] });
+    const withReminders = (change: object) => withHabit({ reminders: { ...DEFAULT_REMINDERS, ...change } });
+    const cases: [string, string][] = [
+      [withHabit({ name: " " }), "habit 1, name"],
+      [withHabit({ schedule: [] }), "habit 1, schedule"],
+      [withHabit({ schedule: [habits[0]!.schedule[0], habits[0]!.schedule[0]] }), "habit 1, schedule 2 is repeated"],
+      [withRules({ time: "24:00" }), "habit 1, schedule 1, time"],
+      [withRules({ time: "8:00" }), "habit 1, schedule 1, time"],
+      [withRules({ weekdays: [] }), "habit 1, schedule 1, days"],
+      [withRules({ weekdays: [1, 1] }), "habit 1, schedule 1, days"],
+      [withRules({ weekdays: [0, 8] }), "habit 1, schedule 1, days"],
+      [withReminders({ repeatMinutes: 0 }), "habit 1, repeated reminder"],
+      [withReminders({ beforeMinutes: "60" }), "habit 1, reminder before"],
+      [withReminders({ maxRepeats: 0 }), "habit 1, number of reminders"],
+      [withHabit({ reminders: undefined }), "habit 1, reminders"],
+      [damaged({ habits: [habits[0], habits[0]] }), "habit 2 is repeated"],
+      [damaged({ habits: null }), "habit list"],
+      [damaged({ habitChecks: [{ ...habitChecks[0], time: "now" }] }), "habit check 1, time"],
+      [damaged({ habitChecks: [habitChecks[0], habitChecks[0]] }), "habit check 2 is repeated"],
+    ];
+    for (const [file, where] of cases) expect(() => parseBackup(file), where).toThrow(`(${where})`);
   });
 
   it("refuses files that aren't exports", () => {
@@ -156,6 +209,26 @@ describe("mergeBackup", () => {
     const more = weighIn("2026-12-20", 74, "2026-12-20T07:00:00Z");
     const { weights } = mergeBackup({ ...data, weights: current }, { ...data, weights: [...incoming, more] });
     expect(weights.map((item) => item.weightKg)).toEqual([72, 71, 74]);
+  });
+
+  it("keeps the newer copy of each habit and of each day it was done", () => {
+    const current = {
+      ...data,
+      habits: [habit("a", "Read", "2026-12-25T10:00:00Z"), habit("b", "Run")],
+      habitChecks: [habitCheck("a", "2026-12-24", "07:00"), habitCheck("a", "2026-12-25", "07:00")],
+    };
+    const incoming = {
+      ...data,
+      habits: [habit("a", "Old name"), habit("b", "Walk", "2026-12-26T10:00:00Z"), habit("c", "Stretch")],
+      habitChecks: [habitCheck("a", "2026-12-24", "09:00", "2026-12-26T10:00:00Z"), habitCheck("b", "2026-12-24", null)],
+    };
+    const merged = mergeBackup(current, incoming);
+    expect(merged.habits.map(({ name }) => name)).toEqual(["Read", "Walk", "Stretch"]);
+    expect(merged.habitChecks.map(({ habitId, date, time }) => [habitId, date, time])).toEqual([
+      ["a", "2026-12-24", "09:00"],
+      ["a", "2026-12-25", "07:00"],
+      ["b", "2026-12-24", null],
+    ]);
   });
 
   it("only takes over a goal plan together with its goals", () => {

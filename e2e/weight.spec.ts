@@ -34,7 +34,8 @@ function weeksOfData(days: number, change: Partial<GoalPlan> = {}): BackupData {
   const weights = dailyWeights(plan, 1.4, Array(days).fill(2400)).flatMap((kg, index) =>
     index % 4 === 0 ? [{ date: addDays(START, index), weightKg: Math.round(kg * 10) / 10, updatedAt: `${START}T12:00:00.000Z` }] : [],
   );
-  return { entries, userFoods: [], goals: { kcal: 2400, protein: 170, carbs: 250, fat: 80 }, goalPlan: { ...plan, ...change }, weights };
+  const goals = { kcal: 2400, protein: 170, carbs: 250, fat: 80 };
+  return { entries, userFoods: [], goals, goalPlan: { ...plan, ...change }, weights, habits: [], habitChecks: [] };
 }
 
 /** Opens the app on that day with the data in it. */
@@ -47,7 +48,7 @@ async function openWith(page: Page, data: BackupData, day: string) {
     .setInputFiles({ name: "calor.json", mimeType: "application/json", buffer: Buffer.from(serializeBackup(data, new Date())) });
   await page.getByRole("button", { name: "Merge" }).click();
   await expect(page.getByText("Data merged")).toBeVisible();
-  await tab(page, "Today");
+  await tab(page, "Food");
 }
 
 test("a weight can be logged, changed and deleted", async ({ page }) => {
@@ -68,7 +69,7 @@ test("a weight can be logged, changed and deleted", async ({ page }) => {
   await page.getByLabel("No", { exact: true }).check();
   await page.getByRole("button", { name: "Use these goals" }).click();
   await expect(page.getByText("Goals updated")).toBeVisible();
-  await tab(page, "Today");
+  await tab(page, "Food");
   // Typed in the calculator, so it's today's weight.
   await expect(weightRow(page)).toHaveText("Weight85.4 kg");
 

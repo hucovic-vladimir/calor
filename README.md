@@ -1,6 +1,6 @@
 # Calor
 
-A personal calorie and macro tracker for foods sold in Czechia. It is a web app that runs entirely on the phone and works offline.
+A personal tracker for calories and macros, with foods sold in Czechia, and for daily habits. It is a web app that runs entirely on the phone and works offline.
 
 ## Commands
 
@@ -26,13 +26,14 @@ The data scripts need DuckDB (`brew install duckdb`) and run on a development ma
 - `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
 - `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`, the only request to another site).
 - `src/goals/`: the goal calculator. `energy.ts` has the published formulas, `plan.ts` the rules and limits, each with its source.
+- `src/habits/`: the rules for habits: which days they are on the list, and what counts as done, late or missed.
 - `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
 - `src/router.ts`: screens and the back gesture.
 - `src/offline.ts`: the service worker, the offline copy, and updates. It is not active in `npm run dev`; use `npm run build` and `npm run preview`.
 - `src/backup.ts`: the export format and the checks on imported files.
 
-A new version never takes over by itself. The app offers an update on the Today, History and Settings screens, and a window with an open form reloads only after the form is closed.
+A new version never takes over by itself. The app offers an update on the Food, Habits, History and Settings screens, and a window with an open form reloads only after the form is closed.
 
 ## Deployment
 
@@ -66,6 +67,10 @@ Maintenance calories are the Mifflin-St Jeor equation times an activity level. C
 Weigh-ins correct the maintenance calories. `src/goals/measure.ts` looks for the value that best explains the weigh-ins, given the logged food, with the same weight model. The formula counts as a first guess, and early water changes are estimated separately. This is close to [the NIH's own method](https://doi.org/10.3945/ajcn.111.014399), and `measure.test.ts` checks that both agree within 100 kcal. The same file simulates people with noisy scales and forgotten days: the typical error falls from about 310 kcal with the formula to 180 to 240 after 4 weeks and 80 to 120 after 8. Real people will be less exact, because the simulation uses the same model.
 
 Protein amounts, the share of fat, and the limits on speed and calories are choices within published ranges. `src/goals/plan.ts` says which ones are our own.
+
+## Habits
+
+A habit keeps a list of its rules (days of the week and time), each with the day it starts. Changing a habit adds to that list, so past days are still judged by the rules they had. Times are saved as local times such as `07:42`, so travelling to another time zone doesn't make an old day late. A habit that is checked off on a later day has no time, and counts as done but not as on time.
 
 ## Data licences
 

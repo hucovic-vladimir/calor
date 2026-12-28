@@ -34,7 +34,7 @@ export default defineConfig({
         id: "/",
         name: "Calor",
         short_name: "Calor",
-        description: "Personal calorie and macro tracker for foods sold in Czechia.",
+        description: "Personal tracker for calories, macros and daily habits.",
         lang: "en",
         start_url: "/",
         scope: "/",

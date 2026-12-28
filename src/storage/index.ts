@@ -4,10 +4,10 @@
  */
 import { useLiveQuery } from "dexie-react-hooks";
 import { mergeBackup, type BackupData, type ImportMode } from "../backup.ts";
-import { addDays, localDay } from "../dates.ts";
+import { addDays, localDay, localTime } from "../dates.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
 import { firstNeededDay } from "../goals/measure.ts";
-import type { Food, GoalPlan, Goals, LogEntry, UserFood, WeighIn } from "../types.ts";
+import type { Food, GoalPlan, Goals, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "../types.ts";
 import { db } from "./db.ts";
 
 /** `day` is null for "today", decided at the moment of saving. */
@@ -110,34 +110,42 @@ async function readGoalPlan(): Promise<GoalPlan | null> {
   return ((await db.settings.get("goalPlan"))?.value as GoalPlan | null | undefined) ?? null;
 }
 
+const BACKUP_TABLES = [db.entries, db.userFoods, db.settings, db.weights, db.habits, db.habitChecks];
+
 async function readBackupData(): Promise<BackupData> {
-  const [entries, userFoods, goals, goalPlan, weights] = await Promise.all([
+  const [entries, userFoods, goals, goalPlan, weights, habits, habitChecks] = await Promise.all([
     db.entries.toArray(),
     db.userFoods.toArray(),
     readGoals(),
     readGoalPlan(),
     db.weights.toArray(),
+    db.habits.toArray(),
+    db.habitChecks.toArray(),
   ]);
-  return { entries, userFoods, goals, goalPlan, weights };
+  return { entries, userFoods, goals, goalPlan, weights, habits, habitChecks };
 }
 
 /** Everything an export contains. `undefined` while loading. */
 export function useBackupData(): BackupData | undefined {
-  return useLiveQuery(() => db.transaction("r", db.entries, db.userFoods, db.settings, db.weights, readBackupData));
+  return useLiveQuery(() => db.transaction("r", BACKUP_TABLES, readBackupData));
 }
 
 /** All or nothing: if any part fails, the whole transaction is rolled back. */
 export async function importData(incoming: BackupData, mode: ImportMode): Promise<void> {
-  await db.transaction("rw", db.entries, db.userFoods, db.settings, db.weights, async () => {
+  await db.transaction("rw", BACKUP_TABLES, async () => {
     const next = mode === "merge" ? mergeBackup(await readBackupData(), incoming) : incoming;
     if (mode === "replace") {
       await db.entries.clear();
       await db.userFoods.clear();
       await db.weights.clear();
+      await db.habits.clear();
+      await db.habitChecks.clear();
     }
     await db.entries.bulkPut(next.entries);
     await db.userFoods.bulkPut(next.userFoods);
     await db.weights.bulkPut(next.weights);
+    await db.habits.bulkPut(next.habits);
+    await db.habitChecks.bulkPut(next.habitChecks);
     await db.settings.put({ key: "goals", value: next.goals });
     await db.settings.put({ key: "goalPlan", value: next.goalPlan });
   });
@@ -242,4 +250,63 @@ export async function deleteWeighIn(date: string): Promise<void> {
 /** Undoes a delete. */
 export async function restoreWeighIn(weighIn: WeighIn): Promise<void> {
   await db.weights.put(weighIn);
+}
+
+export type HabitRecords = { habits: Habit[]; checks: HabitCheck[] };
+
+/** Read together, so that they always belong to each other. `undefined` while loading. */
+export function useHabitRecords(): HabitRecords | undefined {
+  return useLiveQuery(() =>
+    db.transaction("r", db.habits, db.habitChecks, async () => {
+      const [habits, checks] = await Promise.all([db.habits.toArray(), db.habitChecks.toArray()]);
+      return { habits, checks };
+    }),
+  );
+}
+
+export type HabitInput = Pick<Habit, "name" | "schedule" | "reminders">;
+
+export async function addHabit(input: HabitInput): Promise<void> {
+  const now = new Date().toISOString();
+  await db.habits.add({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now });
+  if ((await db.habits.count()) === 1) requestPersistence();
+}
+
+export async function updateHabit(id: string, input: HabitInput): Promise<void> {
+  await db.habits.update(id, { ...input, updatedAt: new Date().toISOString() });
+}
+
+/** Deletes its history too, and returns that for undoing it. */
+export async function deleteHabit(id: string): Promise<HabitCheck[]> {
+  return db.transaction("rw", db.habits, db.habitChecks, async () => {
+    const checks = db.habitChecks.where("[habitId+date]").between([id, ""], [id, "\uffff"]);
+    const deleted = await checks.toArray();
+    await checks.delete();
+    await db.habits.delete(id);
+    return deleted;
+  });
+}
+
+/** Undoes a delete. */
+export async function restoreHabit(habit: Habit, checks: HabitCheck[]): Promise<void> {
+  await db.transaction("rw", db.habits, db.habitChecks, async () => {
+    await db.habits.put(habit);
+    await db.habitChecks.bulkPut(checks);
+  });
+}
+
+/** Marks a habit as done on a day. The time is only known if that day is today. */
+export async function checkHabit(habitId: string, day: string): Promise<void> {
+  const now = new Date();
+  const time = day === localDay(now) ? localTime(now) : null;
+  await db.habitChecks.put({ habitId, date: day, time, updatedAt: now.toISOString() });
+}
+
+export async function uncheckHabit({ habitId, date }: HabitCheck): Promise<void> {
+  await db.habitChecks.delete([habitId, date]);
+}
+
+/** Undoes unchecking. */
+export async function restoreHabitCheck(check: HabitCheck): Promise<void> {
+  await db.habitChecks.put(check);
 }

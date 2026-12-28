@@ -1,6 +1,20 @@
-import { isDay } from "./dates.ts";
+import { isDay, isTime } from "./dates.ts";
 import { KIND_LABELS, needsTarget } from "./goals/plan.ts";
-import type { GoalPlan, Goals, LogEntry, Nutrients, Portion, Unit, UserFood, WeighIn } from "./types.ts";
+import { checkKey } from "./habits/habits.ts";
+import type {
+  GoalPlan,
+  Goals,
+  Habit,
+  HabitCheck,
+  HabitReminders,
+  HabitSchedule,
+  LogEntry,
+  Nutrients,
+  Portion,
+  Unit,
+  UserFood,
+  WeighIn,
+} from "./types.ts";
 
 /** Increase when older versions of the app couldn't read the file any more. Keep reading the older formats. */
 const FORMAT_VERSION = 1;
@@ -11,14 +25,16 @@ export type BackupData = {
   goals: Goals;
   goalPlan: GoalPlan | null;
   weights: WeighIn[];
+  habits: Habit[];
+  habitChecks: HabitCheck[];
 };
 export type Backup = BackupData & { exportedAt: string };
 export type ImportMode = "merge" | "replace";
 
 export function serializeBackup(data: BackupData, exportedAt: Date): string {
-  const { entries, userFoods, goals, goalPlan, weights } = data;
+  const { entries, userFoods, goals, goalPlan, weights, habits, habitChecks } = data;
   const about = { app: "calor", formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString() };
-  return JSON.stringify({ ...about, entries, userFoods, goals, goalPlan, weights }, null, 1);
+  return JSON.stringify({ ...about, entries, userFoods, goals, goalPlan, weights, habits, habitChecks }, null, 1);
 }
 
 /** A problem with the chosen file. The message is shown to the user. */
@@ -46,9 +62,11 @@ export function parseBackup(text: string): Backup {
     entries: readList(file.entries, "entry", readEntry, byId),
     userFoods: readList(file.userFoods, "food", readUserFood, byId),
     goals: readGoals(file.goals),
-    // Older files don't have these two.
+    // Older files don't have these.
     goalPlan: file.goalPlan == null ? null : readGoalPlan(file.goalPlan),
     weights: file.weights === undefined ? [] : readList(file.weights, "weight", readWeighIn, byDate),
+    habits: file.habits === undefined ? [] : readList(file.habits, "habit", readHabit, byId),
+    habitChecks: file.habitChecks === undefined ? [] : readList(file.habitChecks, "habit check", readHabitCheck, byHabitAndDate),
   };
 }
 
@@ -78,6 +96,7 @@ function check<T>(value: unknown, isValid: (value: unknown) => value is T, what:
 
 const byId = (item: { id: string }): string => item.id;
 const byDate = (item: { date: string }): string => item.date;
+const byHabitAndDate = (item: HabitCheck): string => checkKey(item.habitId, item.date);
 
 function readList<T>(
   value: unknown,
@@ -133,6 +152,58 @@ function readWeighIn(item: Record<string, unknown>, where: string): WeighIn {
   };
 }
 
+const isTimeOrNull = (value: unknown): value is string | null =>
+  value === null || (typeof value === "string" && isTime(value));
+const isWeekdays = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((day, index) => Number.isInteger(day) && day >= 1 && day <= 7 && (index === 0 || day > value[index - 1]));
+/** Also keeps a damaged file from asking for thousands of reminders. */
+const isMinutesOrNull = (value: unknown): value is number | null =>
+  value === null || (Number.isInteger(value) && (value as number) >= 5 && (value as number) <= 24 * 60);
+const isCountOrNull = (value: unknown): value is number | null =>
+  value === null || (Number.isInteger(value) && (value as number) >= 1);
+
+function readHabit(item: Record<string, unknown>, where: string): Habit {
+  const schedule = readList(item.schedule, `${where}, schedule`, readSchedule, ({ from }) => from);
+  if (schedule.length === 0) throw new BackupError(`This file is damaged (${where}, schedule), so nothing was imported.`);
+  return {
+    id: check(item.id, isText, `${where}, id`),
+    name: check(item.name, isText, `${where}, name`),
+    schedule: schedule.sort((a, b) => (a.from < b.from ? -1 : 1)),
+    reminders: readReminders(item.reminders, where),
+    createdAt: check(item.createdAt, isTimestamp, `${where}, time added`),
+    updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
+  };
+}
+
+function readSchedule(item: Record<string, unknown>, where: string): HabitSchedule {
+  return {
+    from: check(item.from, isDayText, `${where}, start`),
+    time: check(item.time, isTimeOrNull, `${where}, time`),
+    weekdays: [...check(item.weekdays, isWeekdays, `${where}, days`)],
+  };
+}
+
+function readReminders(value: unknown, where: string): HabitReminders {
+  const reminders = check(value, isObject, `${where}, reminders`);
+  return {
+    beforeMinutes: check(reminders.beforeMinutes, isMinutesOrNull, `${where}, reminder before`),
+    atTime: check(reminders.atTime, isBoolean, `${where}, reminder at the time`),
+    repeatMinutes: check(reminders.repeatMinutes, isMinutesOrNull, `${where}, repeated reminder`),
+    maxRepeats: check(reminders.maxRepeats, isCountOrNull, `${where}, number of reminders`),
+  };
+}
+
+function readHabitCheck(item: Record<string, unknown>, where: string): HabitCheck {
+  return {
+    habitId: check(item.habitId, isText, `${where}, habit`),
+    date: check(item.date, isDayText, `${where}, date`),
+    time: check(item.time, isTimeOrNull, `${where}, time`),
+    updatedAt: check(item.updatedAt, isTimestamp, `${where}, time changed`),
+  };
+}
+
 function readNutrients(value: unknown, where: string): Nutrients {
   const nutrients = check(value, isObject, `${where}, nutrients`);
   return {
@@ -183,7 +254,7 @@ function readGoalPlan(value: unknown): GoalPlan {
 
 /**
  * Combines a backup with what's on the device, matching by id, or by day for
- * weights. When both have an item, the one changed last wins. Goals set on the device are kept.
+ * weights and done habits. When both have an item, the one changed last wins. Goals set on the device are kept.
  */
 export function mergeBackup(current: BackupData, incoming: BackupData): BackupData {
   const hasGoals = Object.values(current.goals).some((goal) => goal !== null);
@@ -191,6 +262,8 @@ export function mergeBackup(current: BackupData, incoming: BackupData): BackupDa
     entries: mergeNewest(current.entries, incoming.entries, byId),
     userFoods: mergeNewest(current.userFoods, incoming.userFoods, byId),
     weights: mergeNewest(current.weights, incoming.weights, byDate),
+    habits: mergeNewest(current.habits, incoming.habits, byId),
+    habitChecks: mergeNewest(current.habitChecks, incoming.habitChecks, byHabitAndDate),
     goals: {
       kcal: current.goals.kcal ?? incoming.goals.kcal,
       protein: current.goals.protein ?? incoming.goals.protein,

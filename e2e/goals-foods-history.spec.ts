@@ -13,7 +13,7 @@ test("goals show on Today, each one optional", async ({ page }) => {
   await page.getByLabel("Fat in g").fill("abc");
   await expect(page.getByRole("alert")).toContainText("Enter a number above 0");
 
-  await tab(page, "Today");
+  await tab(page, "Food");
   await expect(page.getByTestId("goal-kcal")).toHaveText("2,000 left of 2,000");
   await logFood(page, "rohlik", "Rohlík tukový", "40");
   await expect(page.getByTestId("goal-kcal")).toHaveText("1,900 left of 2,000");
@@ -26,7 +26,7 @@ test("goals show on Today, each one optional", async ({ page }) => {
   await tab(page, "Settings");
   await expect(page.getByLabel("Energy in kcal")).toHaveValue("2000");
   await page.getByLabel("Energy in kcal").fill("");
-  await tab(page, "Today");
+  await tab(page, "Food");
   await expect(page.getByTestId("goal-kcal")).toBeHidden();
 });
 
@@ -84,7 +84,7 @@ test("editing or deleting an added food leaves past entries alone", async ({ pag
   await expect(page.getByRole("button", { name: "Polévka" })).toBeVisible();
 
   await page.getByRole("button", { name: "Back" }).click();
-  await tab(page, "Today");
+  await tab(page, "Food");
   await expect(page.getByTestId("total-kcal")).toHaveText("50 kcal");
 });
 
@@ -94,7 +94,7 @@ test("history averages only days with entries, and a tapped day opens", async ({
   await page.goto("/");
   await tab(page, "History");
   await expect(page.getByText("Nothing logged in the last 7 days.")).toBeVisible();
-  await tab(page, "Today");
+  await tab(page, "Food");
 
   await logFood(page, "rohlik", "Rohlík tukový", "40"); // 100 kcal today
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Previous day" }).click();
