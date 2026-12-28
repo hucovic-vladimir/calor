@@ -42,6 +42,23 @@ export type UserFood = Measure & {
 export type Goals = Nullable<Nutrients>;
 type Nullable<T> = { [Key in keyof T]: T[Key] | null };
 
+/** What the goals were calculated from. */
+export type GoalPlan = {
+  kind: "lose" | "gain" | "recomposition" | "maintain";
+  sex: "female" | "male";
+  age: number;
+  heightCm: number;
+  /** On the start day. */
+  weightKg: number;
+  /** Total energy divided by resting energy. */
+  activity: number;
+  strengthTraining: boolean;
+  /** Local calendar day, YYYY-MM-DD. */
+  startDay: string;
+  /** Only when losing or gaining weight. */
+  target: { weightKg: number; day: string } | null;
+};
+
 export type LogEntry = {
   id: string;
   /** Local calendar day, YYYY-MM-DD. */

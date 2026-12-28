@@ -17,10 +17,12 @@ const readDatabase = (page: Page) =>
         const request = db.transaction(store).objectStore(store).getAll();
         request.onsuccess = () => resolve(request.result);
       });
+    const settings = await read("settings");
     const result = {
       entries: await read("entries"),
       userFoods: await read("userFoods"),
-      goals: (await read("settings")).find((item) => item.key === "goals")?.value,
+      goals: settings.find((item) => item.key === "goals")?.value,
+      goalPlan: settings.find((item) => item.key === "goalPlan")?.value ?? null,
     };
     db.close();
     return result;
@@ -95,6 +97,34 @@ test("exporting, clearing everything and importing brings it all back", async ({
   await expect(fresh.getByLabel("Energy in kcal")).toHaveValue("2000");
   await tab(fresh, "Today");
   await expect(fresh.getByTestId("total-kcal")).toHaveText("100 kcal");
+  await empty.close();
+});
+
+test("an export includes what the goals were calculated from", async ({ page, browser, isMobile }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Calculate from your weight" }).click();
+  await page.getByLabel("Recomposition").check();
+  await page.getByLabel("Female").check();
+  await page.getByLabel("Age").fill("41");
+  await page.getByLabel("Height in cm").fill("167");
+  await page.getByLabel("Weight now in kg").fill("70,5");
+  await page.getByLabel("Mostly sitting").check();
+  await page.getByRole("button", { name: "Use these goals" }).click();
+  await expect(page.getByText("Goals updated")).toBeVisible();
+  const before = await readDatabase(page);
+  expect(before.goalPlan).toMatchObject({ kind: "recomposition", weightKg: 70.5 });
+  const file = await exportFile(page, isMobile);
+
+  const empty = await browser.newContext();
+  const fresh = await empty.newPage();
+  await fresh.goto("/settings");
+  await chooseFile(fresh, file.text);
+  const panel = fresh.getByRole("group", { name: "Import" });
+  await expect(panel).toContainText("Recomposition");
+  await panel.getByRole("button", { name: "Merge" }).click();
+  await expect(fresh.getByText("Data merged")).toBeVisible();
+  expect(await readDatabase(fresh)).toEqual(before);
+  await expect(fresh.getByRole("button", { name: "Calculate from your weight" })).toContainText("Recomposition");
   await empty.close();
 });
 

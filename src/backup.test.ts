@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BackupError, mergeBackup, parseBackup, serializeBackup, type BackupData } from "./backup.ts";
-import type { LogEntry, UserFood } from "./types.ts";
+import type { GoalPlan, LogEntry, UserFood } from "./types.ts";
 
 const per100 = { kcal: 250, protein: 9, carbs: null, fat: 0 };
 const entry = (id: string, updatedAt = "2026-12-24T10:00:00.000Z", amount = 40): LogEntry => ({
@@ -27,6 +27,18 @@ const data: BackupData = {
   entries: [entry("a"), entry("b")],
   userFoods: [food],
   goals: { kcal: 2000, protein: null, carbs: null, fat: null },
+  goalPlan: null,
+};
+const goalPlan: GoalPlan = {
+  kind: "lose",
+  sex: "female",
+  age: 41,
+  heightCm: 167,
+  weightKg: 70.5,
+  activity: 1.6,
+  strengthTraining: false,
+  startDay: "2026-12-24",
+  target: { weightKg: 65, day: "2027-05-14" },
 };
 const exported = () => JSON.parse(serializeBackup(data, new Date("2026-12-25T08:00:00Z")));
 
@@ -49,6 +61,19 @@ describe("export and import", () => {
     file.userFoods[0].portions = [];
     file.entries[1].unit = "oz";
     expect(() => parseBackup(JSON.stringify(file))).toThrow("entry 2, unit");
+  });
+
+  it("keeps the goal plan, and reads files from before it existed", () => {
+    const text = serializeBackup({ ...data, goalPlan }, new Date());
+    expect(parseBackup(text).goalPlan).toEqual(goalPlan);
+    const maintain: GoalPlan = { ...goalPlan, kind: "maintain", target: null };
+    expect(parseBackup(serializeBackup({ ...data, goalPlan: maintain }, new Date())).goalPlan).toEqual(maintain);
+    const { goalPlan: _, ...old } = exported();
+    expect(parseBackup(JSON.stringify(old)).goalPlan).toBeNull();
+    for (const damage of [{ kind: "bulk" }, { sex: "x" }, { age: "41" }, { target: null }, { target: { weightKg: 65, day: "soon" } }]) {
+      const file = { ...JSON.parse(text), goalPlan: { ...goalPlan, ...damage } };
+      expect(() => parseBackup(JSON.stringify(file)), JSON.stringify(damage)).toThrow("goal plan");
+    }
   });
 
   it("refuses files that aren't exports", () => {
@@ -106,6 +131,15 @@ describe("mergeBackup", () => {
       ["b", 20],
       ["c", 40],
     ]);
+  });
+
+  it("only takes over a goal plan together with its goals", () => {
+    const none = { kcal: null, protein: null, carbs: null, fat: null };
+    const other: GoalPlan = { ...goalPlan, kind: "maintain", target: null };
+    const incoming = { ...data, goalPlan };
+    expect(mergeBackup({ ...data, goals: none }, incoming).goalPlan).toEqual(goalPlan);
+    expect(mergeBackup(data, incoming).goalPlan).toBeNull();
+    expect(mergeBackup({ ...data, goalPlan: other }, incoming).goalPlan).toEqual(other);
   });
 
   it("keeps goals set on the device and fills in the others", () => {

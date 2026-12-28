@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { BackupData } from "../backup.ts";
 import { BackupSection } from "../components/BackupSection.tsx";
+import { ExternalLink } from "../components/ExternalLink.tsx";
 import { NumberField } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import type { Catalog } from "../foods/catalog.ts";
+import { describePlan } from "../goals/plan.ts";
 import { parseAmount } from "../numbers.ts";
 import { useOffline } from "../offline.ts";
 import { openScreen, path } from "../router.ts";
 import { saveGoal } from "../storage/index.ts";
-import type { Goals, UserFood } from "../types.ts";
+import type { GoalPlan, Goals, UserFood } from "../types.ts";
 
 const OFFLINE_TEXT = {
   ready: "Ready. Searching and logging work without a connection.",
@@ -19,12 +21,13 @@ const OFFLINE_TEXT = {
 
 type Props = {
   goals: Goals | undefined;
+  goalPlan: GoalPlan | null | undefined;
   userFoods: UserFood[] | undefined;
   catalog: Catalog;
   onImported: (message: string, previous: BackupData) => void;
 };
 
-export function Settings({ goals, userFoods, catalog, onImported }: Props) {
+export function Settings({ goals, goalPlan, userFoods, catalog, onImported }: Props) {
   const { shipped } = catalog;
   const { status } = useOffline();
   return (
@@ -35,7 +38,18 @@ export function Settings({ goals, userFoods, catalog, onImported }: Props) {
       <main className="settings">
         <section aria-labelledby="goals-heading">
           <h2 id="goals-heading">Daily goals</h2>
-          <p className="muted">Changes save as you type. Leave a goal empty if you don't want one.</p>
+          <div className="food-list">
+            <button type="button" className="food-row" onClick={() => openScreen(path("/goal-plan"))}>
+              <span className="food-text">
+                <span>Calculate from your weight</span>
+                {goalPlan && <span className="muted">{describePlan(goalPlan)}</span>}
+              </span>
+              <span className="row-end">
+                <Icon name="forward" />
+              </span>
+            </button>
+          </div>
+          <p className="muted">Or type them. Changes save as you type. Leave a goal empty if you don't want one.</p>
           {goals && (
             <div className="field-grid">
               <GoalField label="Energy in kcal" goalKey="kcal" goals={goals} />
@@ -119,12 +133,4 @@ function GoalField({ label, goalKey, goals }: { label: string; goalKey: keyof Go
   }
 
   return <NumberField ref={input} label={label} value={text} error={error} onValueChange={change} />;
-}
-
-function ExternalLink({ href, children }: { href: string; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  );
 }

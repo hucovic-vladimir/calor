@@ -6,7 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { mergeBackup, type BackupData, type ImportMode } from "../backup.ts";
 import { localDay } from "../dates.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
-import type { Food, Goals, LogEntry, UserFood } from "../types.ts";
+import type { Food, GoalPlan, Goals, LogEntry, UserFood } from "../types.ts";
 import { db } from "./db.ts";
 
 /** `day` is null for "today", decided at the moment of saving. */
@@ -105,9 +105,18 @@ async function readGoals(): Promise<Goals> {
   return ((await db.settings.get("goals"))?.value as Goals | undefined) ?? NO_GOALS;
 }
 
+async function readGoalPlan(): Promise<GoalPlan | null> {
+  return ((await db.settings.get("goalPlan"))?.value as GoalPlan | null | undefined) ?? null;
+}
+
 async function readBackupData(): Promise<BackupData> {
-  const [entries, userFoods, goals] = await Promise.all([db.entries.toArray(), db.userFoods.toArray(), readGoals()]);
-  return { entries, userFoods, goals };
+  const [entries, userFoods, goals, goalPlan] = await Promise.all([
+    db.entries.toArray(),
+    db.userFoods.toArray(),
+    readGoals(),
+    readGoalPlan(),
+  ]);
+  return { entries, userFoods, goals, goalPlan };
 }
 
 /** Everything an export contains. `undefined` while loading. */
@@ -126,6 +135,7 @@ export async function importData(incoming: BackupData, mode: ImportMode): Promis
     await db.entries.bulkPut(next.entries);
     await db.userFoods.bulkPut(next.userFoods);
     await db.settings.put({ key: "goals", value: next.goals });
+    await db.settings.put({ key: "goalPlan", value: next.goalPlan });
   });
   requestPersistence();
 }
@@ -160,4 +170,27 @@ export async function saveGoal(key: keyof Goals, value: number | null): Promise<
 /** `undefined` while loading. */
 export function useGoals(): Goals | undefined {
   return useLiveQuery(readGoals);
+}
+
+/** Replaces the goals, together with what they were calculated from. */
+export async function saveGoalPlan(plan: GoalPlan | null, goals: Goals): Promise<void> {
+  await db.transaction("rw", db.settings, async () => {
+    await db.settings.put({ key: "goals", value: goals });
+    await db.settings.put({ key: "goalPlan", value: plan });
+  });
+}
+
+/** `undefined` while loading, `null` if the goals were never calculated. */
+export function useGoalPlan(): GoalPlan | null | undefined {
+  return useLiveQuery(readGoalPlan);
+}
+
+/** Hides the note about a passed target date. A later plan has another date, so it gets its own note. */
+export async function dismissPlanEnd(targetDay: string): Promise<void> {
+  await db.settings.put({ key: "dismissedPlanEnd", value: targetDay });
+}
+
+/** The dismissed target date. `undefined` while loading, `null` if there is none. */
+export function useDismissedPlanEnd(): string | null | undefined {
+  return useLiveQuery(async () => ((await db.settings.get("dismissedPlanEnd"))?.value as string | undefined) ?? null);
 }

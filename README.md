@@ -25,6 +25,7 @@ The data scripts need DuckDB (`brew install duckdb`) and run on a development ma
 - `src/screens/`, `src/components/`: the interface.
 - `src/storage/`: the only code that reads or writes user data. Nothing outside it may import Dexie.
 - `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`, the only request to another site).
+- `src/goals/`: the goal calculator. `energy.ts` has the published formulas, `plan.ts` the rules and limits, each with its source.
 - `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
 - `src/router.ts`: screens and the back gesture.
@@ -57,6 +58,12 @@ Photos are in the Azure Storage account `calorphotos`, not in this repository, b
 Making and uploading them takes about 15 GB of traffic, so the "Photos" workflow does it on GitHub. After refreshing the food list, push a branch named `photos`, then merge it when the workflow has finished.
 
 Upload before pushing a new `foods.json`, or the app will ask for photos that aren't there yet. It shows a placeholder for those.
+
+## Goal calculator
+
+Maintenance calories are the Mifflin-St Jeor equation times an activity level. Calories for a target weight and date come from the weight model behind the [NIH Body Weight Planner](https://www.niddk.nih.gov/bwp), written again here from its published equations. On 28 December 2026 it was compared with the planner for six made-up people: within 1% for keeping a weight, 1 to 4% for reaching one, and 5% for a target only 60 days away. The planner also counts the water lost in the first weeks, which this one leaves out.
+
+Protein amounts, the share of fat, and the limits on speed and calories are choices within published ranges. `src/goals/plan.ts` says which ones are our own.
 
 ## Data licences
 

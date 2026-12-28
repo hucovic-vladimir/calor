@@ -8,13 +8,23 @@ import { useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
 import { EditFood, NewFood } from "./screens/FoodForm.tsx";
+import { GoalPlan } from "./screens/GoalPlan.tsx";
 import { History } from "./screens/History.tsx";
 import { LogFood } from "./screens/LogFood.tsx";
 import { MyFoods } from "./screens/MyFoods.tsx";
 import { Scan, type ScannedProduct } from "./screens/Scan.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Today } from "./screens/Today.tsx";
-import { importData, restoreEntry, restoreUserFood, useFoodUsage, useGoals, useUserFoods } from "./storage/index.ts";
+import {
+  importData,
+  restoreEntry,
+  restoreUserFood,
+  saveGoalPlan,
+  useFoodUsage,
+  useGoalPlan,
+  useGoals,
+  useUserFoods,
+} from "./storage/index.ts";
 
 const UNDO_SECONDS = 10;
 const TABS = ["/", "/history", "/settings"];
@@ -26,6 +36,7 @@ export function App() {
   const today = useToday();
   const usage = useFoodUsage();
   const goals = useGoals();
+  const goalPlan = useGoalPlan();
   const userFoods = useUserFoods();
   const catalog = useCatalog(userFoods);
   const offline = useOffline();
@@ -94,12 +105,21 @@ export function App() {
       }
       case "/my-foods":
         return <MyFoods userFoods={userFoods} />;
+      case "/goal-plan":
+        if (!goals || goalPlan === undefined) return null;
+        return (
+          <GoalPlan
+            {...{ today, goals }}
+            saved={goalPlan}
+            onSaved={(previous) => offerUndo("Goals updated", () => saveGoalPlan(previous.plan, previous.goals))}
+          />
+        );
       case "/history":
         return <History today={today} range={param("days")} goals={goals} />;
       case "/settings":
         return (
           <Settings
-            {...{ goals, userFoods, catalog }}
+            {...{ goals, goalPlan, userFoods, catalog }}
             onImported={(message, previous) => offerUndo(message, () => importData(previous, "replace"))}
           />
         );

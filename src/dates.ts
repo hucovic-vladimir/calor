@@ -18,6 +18,10 @@ export function addDays(day: string, count: number): string {
   return localDay(date);
 }
 
+export function daysBetween(from: string, to: string): number {
+  return Math.round((middayOf(to).getTime() - middayOf(from).getTime()) / 86_400_000);
+}
+
 export function isDay(text: string | null): text is string {
   return text !== null && /^\d{4}-\d{2}-\d{2}$/.test(text) && localDay(middayOf(text)) === text;
 }

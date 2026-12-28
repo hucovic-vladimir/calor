@@ -1,20 +1,18 @@
 import { isDay } from "./dates.ts";
-import type { Goals, LogEntry, Nutrients, Portion, Unit, UserFood } from "./types.ts";
+import { KIND_LABELS, needsTarget } from "./goals/plan.ts";
+import type { GoalPlan, Goals, LogEntry, Nutrients, Portion, Unit, UserFood } from "./types.ts";
 
 /** Increase when older versions of the app couldn't read the file any more. Keep reading the older formats. */
 const FORMAT_VERSION = 1;
 
-export type BackupData = { entries: LogEntry[]; userFoods: UserFood[]; goals: Goals };
+export type BackupData = { entries: LogEntry[]; userFoods: UserFood[]; goals: Goals; goalPlan: GoalPlan | null };
 export type Backup = BackupData & { exportedAt: string };
 export type ImportMode = "merge" | "replace";
 
 export function serializeBackup(data: BackupData, exportedAt: Date): string {
-  const { entries, userFoods, goals } = data;
-  return JSON.stringify(
-    { app: "calor", formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString(), entries, userFoods, goals },
-    null,
-    1,
-  );
+  const { entries, userFoods, goals, goalPlan } = data;
+  const about = { app: "calor", formatVersion: FORMAT_VERSION, exportedAt: exportedAt.toISOString() };
+  return JSON.stringify({ ...about, entries, userFoods, goals, goalPlan }, null, 1);
 }
 
 /** A problem with the chosen file. The message is shown to the user. */
@@ -42,6 +40,8 @@ export function parseBackup(text: string): Backup {
     entries: readList(file.entries, "entry", readEntry),
     userFoods: readList(file.userFoods, "food", readUserFood),
     goals: readGoals(file.goals),
+    // Older files don't have it.
+    goalPlan: file.goalPlan == null ? null : readGoalPlan(file.goalPlan),
   };
 }
 
@@ -134,11 +134,36 @@ function readGoals(value: unknown): Goals {
   };
 }
 
+const isKind = (value: unknown): value is GoalPlan["kind"] => typeof value === "string" && Object.hasOwn(KIND_LABELS, value);
+const isSex = (value: unknown): value is GoalPlan["sex"] => value === "female" || value === "male";
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
+function readGoalPlan(value: unknown): GoalPlan {
+  const plan = check(value, isObject, "goal plan");
+  const kind = check(plan.kind, isKind, "goal plan, goal");
+  const target = needsTarget(kind) ? check(plan.target, isObject, "goal plan, target") : null;
+  return {
+    kind,
+    sex: check(plan.sex, isSex, "goal plan, sex"),
+    age: check(plan.age, isAboveZero, "goal plan, age"),
+    heightCm: check(plan.heightCm, isAboveZero, "goal plan, height"),
+    weightKg: check(plan.weightKg, isAboveZero, "goal plan, weight"),
+    activity: check(plan.activity, isAboveZero, "goal plan, activity"),
+    strengthTraining: check(plan.strengthTraining, isBoolean, "goal plan, strength training"),
+    startDay: check(plan.startDay, isDayText, "goal plan, start"),
+    target: target && {
+      weightKg: check(target.weightKg, isAboveZero, "goal plan, target weight"),
+      day: check(target.day, isDayText, "goal plan, target date"),
+    },
+  };
+}
+
 /**
  * Combines a backup with what's on the device, matching by id. When both have
  * an item, the one changed last wins. Goals set on the device are kept.
  */
 export function mergeBackup(current: BackupData, incoming: BackupData): BackupData {
+  const hasGoals = Object.values(current.goals).some((goal) => goal !== null);
   return {
     entries: mergeById(current.entries, incoming.entries),
     userFoods: mergeById(current.userFoods, incoming.userFoods),
@@ -148,6 +173,8 @@ export function mergeBackup(current: BackupData, incoming: BackupData): BackupDa
       carbs: current.goals.carbs ?? incoming.goals.carbs,
       fat: current.goals.fat ?? incoming.goals.fat,
     },
+    // A plan only makes sense with the goals that came from it.
+    goalPlan: current.goalPlan ?? (hasGoals ? null : incoming.goalPlan),
   };
 }
 

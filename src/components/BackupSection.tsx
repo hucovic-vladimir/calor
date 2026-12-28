@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { BackupError, parseBackup, serializeBackup, type Backup, type BackupData, type ImportMode } from "../backup.ts";
 import { formatFullDate, localDay } from "../dates.ts";
+import { describePlan } from "../goals/plan.ts";
 import { formatGrams, formatKcal } from "../numbers.ts";
 import { MACRO_LABELS, MACROS } from "../nutrition.ts";
 import { importData, saveLastExport, useBackupData, useLastExport } from "../storage/index.ts";
@@ -120,7 +121,7 @@ function LastExport({ date }: { date: Date | null }) {
 }
 
 function Contents({ backup }: { backup: Backup }) {
-  const { entries, userFoods, goals } = backup;
+  const { entries, userFoods, goals, goalPlan } = backup;
   const days = entries.map((entry) => entry.date).sort();
   const [first, last] = [days[0], days.at(-1)];
   const goalTexts = [
@@ -139,6 +140,7 @@ function Contents({ backup }: { backup: Backup }) {
         </li>
         <li>{count(userFoods.length, "added food", "added foods")}</li>
         <li>{goalTexts.length > 0 ? `Goals: ${goalTexts.join(", ")}` : "No goals"}</li>
+        {goalPlan && <li>{describePlan(goalPlan)}</li>}
       </ul>
     </>
   );
