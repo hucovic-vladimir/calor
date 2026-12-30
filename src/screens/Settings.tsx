@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { BackupData } from "../backup.ts";
 import { BackupSection } from "../components/BackupSection.tsx";
 import { ExternalLink } from "../components/ExternalLink.tsx";
+import { FoodTableSection } from "../components/FoodTableSection.tsx";
 import { NumberField } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { ReminderSection } from "../components/ReminderSection.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import { formatFullDate } from "../dates.ts";
 import type { Catalog } from "../foods/catalog.ts";
+import type { FoodTable } from "../foods/nutridatabaze.ts";
 import { describePlan } from "../goals/plan.ts";
 import { parseAmount } from "../numbers.ts";
 import { useOffline } from "../offline.ts";
@@ -27,10 +29,12 @@ type Props = {
   userFoods: UserFood[] | undefined;
   habitRecords: HabitRecords | undefined;
   catalog: Catalog;
+  foodTable: FoodTable | null | undefined;
   onImported: (message: string, previous: BackupData) => void;
+  onFoodTableChanged: (message: string, previous: FoodTable | null) => void;
 };
 
-export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, onImported }: Props) {
+export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, foodTable, onImported, onFoodTableChanged }: Props) {
   const { shipped } = catalog;
   const { status } = useOffline();
   return (
@@ -112,6 +116,8 @@ export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, on
             </>
           )}
         </section>
+
+        <FoodTableSection table={foodTable} catalog={catalog} onChanged={onFoodTableChanged} />
       </main>
       <TabBar current="settings" />
     </>

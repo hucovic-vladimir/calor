@@ -93,6 +93,12 @@ describe("searchFoods", () => {
       expect(names(searchFoods(mixed, "sýr", none))).toEqual(["Sýr", "Vejce syrové"]);
     });
 
+    it("puts less common basic foods after the common ones, but before products", () => {
+      const rare: Food = { ...food("Vejce křepelčí"), basic: "less common" };
+      const sorted = names(searchFoods(indexFoods([rare, food("Vejce v majonéze"), { ...food("Bílek"), basic: true, aliases: ["vejce bílek"] }]), "vejce", none));
+      expect(sorted).toEqual(["Bílek", "Vejce křepelčí", "Vejce v majonéze"]);
+    });
+
     it("keeps foods logged before on top, unless the query is only inside a word", () => {
       const used = new Map(["off:Egg", "off:Veggie burger"].map((ref) => [ref, { lastUsed: "2026-12-01" }]));
       expect(names(searchFoods(mixed, "egg", used))).toEqual([

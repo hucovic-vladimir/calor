@@ -16,7 +16,7 @@ const isSameSize = (a: Portion, b: Portion): boolean => a.kind === b.kind && a.n
 
 /** Amount field with a live preview, used for new entries and for editing. */
 export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
-  const { name, brand, per100, photo, unit, portions = [] } = food;
+  const { name, brand, per100, photo, unit, portions = [], origin } = food;
   const [text, setText] = useState(String(initialAmount));
   /** The size button used last. Tapping it again adds one more. */
   const [chosen, setChosen] = useState<{ portion: Portion; count: number } | null>(null);
@@ -61,6 +61,11 @@ export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
             {brand && <span lang="cs">{brand}, </span>}
             {formatKcal(per100.kcal)} kcal per 100 {unit ?? "g or ml"}
           </p>
+          {origin && (
+            <p className="muted" lang="cs">
+              {origin}
+            </p>
+          )}
         </div>
       </div>
 

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Food, FoodRef, UserFood } from "../types.ts";
 import { rowToMeasure, type FoodFile, type FoodRow, type SourceFoods, type SourceInfo } from "./food-file.ts";
+import { withFoodTable, type FoodTable } from "./nutridatabaze.ts";
 import { indexFoods, mergeIndexes, type FoodIndex } from "./search.ts";
 
 /** The read-only food lists shipped with the app. */
 type ShippedFoods = {
-  foods: Food[];
-  index: FoodIndex;
+  products: Food[];
+  productIndex: FoodIndex;
+  /** From all other sources. */
+  others: Food[];
   /** Of the products from Open Food Facts. */
   version: string;
   productCount: number;
@@ -14,7 +17,7 @@ type ShippedFoods = {
   sources: SourceInfo[];
 };
 
-/** Every food that can be searched: the shipped lists plus the user's own. */
+/** Every food that can be searched: the shipped lists, the table the user added, and the user's own foods. */
 export type Catalog = {
   /** While loading or after a failure, only the user's own foods are here. */
   status: "loading" | "ready" | "failed";
@@ -46,13 +49,14 @@ async function fetchSources(): Promise<{ sources: SourceInfo[]; foods: Food[] }>
 }
 
 async function loadShippedFoods(): Promise<ShippedFoods> {
-  const [others, products] = await Promise.all([fetchSources(), fetchJson<FoodFile>("/data/foods.json")]);
-  const foods = [...others.foods, ...products.rows.map((row, index) => rowToFood(row, index >= products.czech))];
+  const [others, file] = await Promise.all([fetchSources(), fetchJson<FoodFile>("/data/foods.json")]);
+  const products = file.rows.map((row, index) => rowToFood(row, index >= file.czech));
   return {
-    foods,
-    index: indexFoods(foods),
-    version: products.version,
-    productCount: products.count,
+    products,
+    productIndex: indexFoods(products),
+    others: others.foods,
+    version: file.version,
+    productCount: file.count,
     sources: others.sources,
   };
 }
@@ -68,8 +72,8 @@ const asFood = ({ id, name, brand, per100, unit, portions }: UserFood): Food => 
   portions,
 });
 
-/** `userFoods` is undefined while loading. */
-export function useCatalog(userFoods: UserFood[] | undefined): Catalog {
+/** `userFoods` and `table` are undefined while loading. */
+export function useCatalog(userFoods: UserFood[] | undefined, table: FoodTable | null | undefined): Catalog {
   const [shipped, setShipped] = useState<ShippedFoods | "loading" | "failed">("loading");
   const retry = useCallback(() => {
     setShipped("loading");
@@ -77,16 +81,21 @@ export function useCatalog(userFoods: UserFood[] | undefined): Catalog {
   }, []);
   useEffect(retry, [retry]);
 
+  const loaded = typeof shipped === "string" ? null : shipped;
+  const listed = useMemo(() => {
+    if (!loaded) return { foods: [], index: [] };
+    const others = table ? withFoodTable(loaded.others, table) : loaded.others;
+    return { foods: [...others, ...loaded.products], index: mergeIndexes(indexFoods(others), loaded.productIndex) };
+  }, [loaded, table]);
+
   return useMemo(() => {
     const own = (userFoods ?? []).map(asFood);
-    const ownIndex = indexFoods(own);
-    const loaded = typeof shipped === "string" ? null : shipped;
     return {
-      status: typeof shipped === "string" ? shipped : userFoods ? "ready" : "loading",
-      foods: new Map([...(loaded?.foods ?? []), ...own].map((food) => [food.ref, food])),
-      index: loaded ? mergeIndexes(loaded.index, ownIndex) : ownIndex,
+      status: typeof shipped === "string" ? shipped : userFoods && table !== undefined ? "ready" : "loading",
+      foods: new Map([...listed.foods, ...own].map((food) => [food.ref, food])),
+      index: mergeIndexes(listed.index, indexFoods(own)),
       shipped: loaded,
       retry,
     };
-  }, [shipped, userFoods, retry]);
+  }, [shipped, loaded, listed, userFoods, table, retry]);
 }

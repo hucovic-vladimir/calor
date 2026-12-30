@@ -59,7 +59,7 @@ export type CheckedSource = {
 };
 
 /** Taken by Open Food Facts, which has its own format, and by foods the user adds. */
-const RESERVED = ["off", "user"];
+const RESERVED = ["off", "user", "nutridatabaze"];
 const KINDS: Portion["kind"][] = ["package", "piece", "serving"];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_PORTION = 5000;

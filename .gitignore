@@ -1,6 +1,8 @@
 node_modules/
 dist/
 data/raw/
+# Its terms forbid passing it on.
+*[Nn]utri[Dd]atabaze*.csv
 .DS_Store
 *.local
 test-results/

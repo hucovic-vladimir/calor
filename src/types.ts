@@ -29,8 +29,10 @@ export type Food = Measure & {
   aliases?: string[];
   /** Not marked as sold in Czechia, so equally good matches come first. */
   foreign?: boolean;
-  /** A plain food such as an egg, not a product, so it comes before products. */
-  basic?: boolean;
+  /** A plain food such as an egg, not a product, so it comes before products. Less common ones come after the others. */
+  basic?: boolean | "less common";
+  /** Where the values are from, if not from the list the food is in. */
+  origin?: string;
 };
 
 /** Entered by hand or fetched by barcode. */

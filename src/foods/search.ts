@@ -6,8 +6,8 @@ type IndexedFood = {
   name: string;
   /** Normalised name, brand and other names with a leading space, so " x" finds word beginnings. */
   text: string;
-  /** Only for basic foods: the first word of its name and of each other name, and its place in the list. */
-  basic: { starts: string[]; place: number } | null;
+  /** Only for basic foods: the first word of its name and of each other name, its place in the list, and whether it's a common one. */
+  basic: { starts: string[]; place: number; common: boolean } | null;
 };
 export type FoodIndex = IndexedFood[];
 
@@ -43,7 +43,9 @@ export function indexFoods(foods: Iterable<Food>): FoodIndex {
     food,
     name: normalize(food.name),
     text: searchableText(food),
-    basic: food.basic ? { starts: [food.name, ...(food.aliases ?? [])].map((name) => normalize(name).split(" ")[0]!), place } : null,
+    basic: food.basic
+      ? { starts: [food.name, ...(food.aliases ?? [])].map((name) => normalize(name).split(" ")[0]!), place, common: food.basic === true }
+      : null,
   })).sort(byName);
 }
 
@@ -69,7 +71,7 @@ export function searchFoods(
   const words = phrase.split(" ");
 
   const logged: { food: Food; tier: number; lastUsed: string }[] = [];
-  const basics: { food: Food; place: number; named: boolean }[] = [];
+  const basics: { food: Food; place: number; common: boolean; named: boolean }[] = [];
   /** Their main word is only partly typed, such as "vejc", or it's another one: "egg" is in "eggplant". */
   const maybeBasics: typeof basics = [];
   const tiers: [Food[], Food[], Food[]] = [[], [], []];
@@ -81,14 +83,16 @@ export function searchFoods(
     const named = `${name} `.startsWith(`${phrase} `);
     if (named) isWord = true;
     if (usage) logged.push({ food, tier, lastUsed: usage.lastUsed });
-    else if (basic && tier < 2 && basic.starts.some((start) => words.includes(start))) basics.push({ food, place: basic.place, named });
+    else if (basic && tier < 2 && basic.starts.some((start) => words.includes(start))) basics.push({ food, ...basic, named });
     else if (basic && tier < 2 && basic.starts.some((start) => words.some((word) => start.startsWith(word)))) {
-      maybeBasics.push({ food, place: basic.place, named });
+      maybeBasics.push({ food, ...basic, named });
     } else if (tiers[tier].length < limit) tiers[tier].push(food);
   }
 
   logged.sort((a, b) => a.tier - b.tier || (a.lastUsed < b.lastUsed ? 1 : -1));
-  for (const list of [basics, maybeBasics]) list.sort((a, b) => Number(b.named) - Number(a.named) || a.place - b.place);
+  for (const list of [basics, maybeBasics]) {
+    list.sort((a, b) => Number(b.common) - Number(a.common) || Number(b.named) - Number(a.named) || a.place - b.place);
+  }
   const [starts, ...others] = tiers;
   return [
     ...logged.filter(({ tier }) => tier < 2),

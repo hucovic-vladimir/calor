@@ -30,7 +30,9 @@ import {
   restoreHabitCheck,
   restoreUserFood,
   restoreWeighIn,
+  saveFoodTable,
   saveGoalPlan,
+  useFoodTable,
   useFoodUsage,
   useGoalRecords,
   useGoals,
@@ -59,7 +61,8 @@ export function App() {
   const habitRecords = useHabitRecords();
   useKeepRemindersCurrent(useReminderDevice(), habitRecords);
   const userFoods = useUserFoods();
-  const catalog = useCatalog(userFoods);
+  const foodTable = useFoodTable();
+  const catalog = useCatalog(userFoods, foodTable);
   const offline = useOffline();
   // Kept here so that going back from a food returns to the same results.
   const [query, setQuery] = useState("");
@@ -188,8 +191,9 @@ export function App() {
       case "/settings":
         return (
           <Settings
-            {...{ goals, goalPlan, userFoods, habitRecords, catalog }}
+            {...{ goals, goalPlan, userFoods, habitRecords, catalog, foodTable }}
             onImported={(message, previous) => offerUndo(message, () => importData(previous, "replace"))}
+            onFoodTableChanged={(message, previous) => offerUndo(message, () => saveFoodTable(previous))}
           />
         );
       default:

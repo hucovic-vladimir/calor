@@ -5,6 +5,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { mergeBackup, type BackupData, type ImportMode } from "../backup.ts";
 import { addDays, localDay, localTime } from "../dates.ts";
+import type { FoodTable } from "../foods/nutridatabaze.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
 import { firstNeededDay } from "../goals/measure.ts";
 import type { Food, GoalPlan, Goals, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "../types.ts";
@@ -98,6 +99,17 @@ export function useUserFoods(): UserFood[] | undefined {
     const foods = await db.userFoods.toArray();
     return foods.sort((a, b) => a.name.localeCompare(b.name, "cs"));
   });
+}
+
+/** Never part of an export, because its terms forbid passing it on. */
+export async function saveFoodTable(table: FoodTable | null): Promise<void> {
+  await db.settings.put({ key: "nutridatabaze", value: table });
+  if (table) requestPersistence();
+}
+
+/** `undefined` while loading, `null` if the user hasn't added it. */
+export function useFoodTable(): FoodTable | null | undefined {
+  return useLiveQuery(async () => ((await db.settings.get("nutridatabaze"))?.value as FoodTable | null | undefined) ?? null);
 }
 
 const NO_GOALS: Goals = { kcal: null, protein: null, carbs: null, fat: null };
