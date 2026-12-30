@@ -25,6 +25,8 @@ const DIR = "data/raw/photos";
 const INDEX_FILE = `${DIR}/index.json`;
 const FOODS_FILE = "public/data/foods.json";
 const NUMBERS_FILE = "data/photos.json";
+/** Every product in the food list has one of these in its line: a country, or the start of its barcode. */
+const HINTS = ['"en:czech-republic"', '"en:slovakia"', '"859', '"858'];
 const WORKERS = 12;
 const ATTEMPTS = 4;
 
@@ -46,8 +48,8 @@ async function listPhotos(): Promise<void> {
     async (chunks: AsyncIterable<Buffer>) => {
       for await (const line of splitLines(chunks)) {
         if (++lines % 500_000 === 0) console.log(`  ${lines} products read, ${found.length} are in the food list`);
-        // Much faster than parsing every product.
-        if (!line.includes('"en:czech-republic"')) continue;
+        // Much faster than parsing every product. Has to let through everything that build-foods.ts takes.
+        if (!HINTS.some((hint) => line.includes(hint))) continue;
         const { code, images } = JSON.parse(line.toString()) as { code: string; images?: ProductImages | null };
         if (codes.has(code)) found.push(JSON.stringify({ code, photos: listFrontPhotos(images ?? {}) }));
       }
