@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { serializeFoodFile, type FoodRow } from "../src/foods/food-file.ts";
+import { serializeFoodFile, type FoodRow, type SourceFoods, type SourceInfo } from "../src/foods/food-file.ts";
 
 export const FOODS: FoodRow[] = [
   ["8590000000001", "Rohlík tukový", "Pekárna", 250, 9, 50, 2],
@@ -8,11 +8,13 @@ export const FOODS: FoodRow[] = [
 ];
 
 /** Replaces the shipped food lists with a small, predictable one. */
-export async function useFoods(page: Page, foods: FoodRow[] = FOODS): Promise<void> {
-  const serve = (path: string, rows: FoodRow[]) =>
-    page.route(path, (route) => route.fulfill({ contentType: "application/json", body: serializeFoodFile("test", rows) }));
-  await serve("**/data/foods.json", foods);
-  await serve("**/data/staples.json", []);
+export async function useFoods(page: Page, foods: FoodRow[] = FOODS, sources: SourceFoods[] = []): Promise<void> {
+  const serve = (file: string, body: string) =>
+    page.route(`**/data/${file}.json`, (route) => route.fulfill({ contentType: "application/json", body }));
+  const list = sources.map(({ foods, ...info }): SourceInfo => ({ ...info, count: foods.length }));
+  await serve("foods", serializeFoodFile("test", foods));
+  await serve("sources", JSON.stringify(list));
+  for (const source of sources) await serve(source.source, JSON.stringify(source));
 }
 
 export async function logFood(page: Page, query: string, name: string, amount: string): Promise<void> {

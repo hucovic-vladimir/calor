@@ -1,4 +1,4 @@
-import type { FoodRow } from "../src/foods/food-file.ts";
+import type { SourceFood } from "./sources.ts";
 
 /** An entry in data/staples-source.json: our Czech name for one USDA food. */
 export type StapleSource = {
@@ -32,12 +32,9 @@ export function euCarbs(carbs: number | null, fibre: number | null): number | nu
 
 const round1 = (value: number | null): number | null => (value === null ? null : Math.round(value * 10) / 10);
 
-export function buildStaples(sources: StapleSource[], usdaFoods: UsdaFood[]): FoodRow[] {
+export function buildStaples(sources: StapleSource[], usdaFoods: UsdaFood[]): SourceFood[] {
   const byFdcId = new Map(usdaFoods.map((food) => [food.fdcId, food]));
-  const ids = new Set<string>();
   return sources.map(({ id, name, fdcId, usda }) => {
-    if (ids.has(id)) throw new Error(`Duplicate staple id: ${id}`);
-    ids.add(id);
     const food = byFdcId.get(fdcId);
     if (!food) throw new Error(`${name}: USDA food ${fdcId} not found`);
     if (food.description !== usda) {
@@ -45,6 +42,7 @@ export function buildStaples(sources: StapleSource[], usdaFoods: UsdaFood[]): Fo
     }
     const kcal = round1(food.kcal);
     if (kcal === null) throw new Error(`${name}: no calorie value`);
-    return [id, name, null, kcal, round1(food.protein), round1(euCarbs(food.carbs, food.fibre)), round1(food.fat)];
+    const [protein, carbs, fat] = [round1(food.protein), round1(euCarbs(food.carbs, food.fibre)), round1(food.fat)];
+    return { id, name, unit: "g", per: 100, kcal, protein, carbs, fat };
   });
 }

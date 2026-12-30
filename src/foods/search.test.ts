@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Food, LogEntry } from "../types.ts";
-import type { FoodFile } from "./food-file.ts";
+import type { FoodFile, SourceFoods, SourceInfo } from "./food-file.ts";
 import { indexFoods, normalize, searchFoods } from "./search.ts";
 import { suggestFoods, summarizeUsage } from "./usage.ts";
 
@@ -33,6 +33,20 @@ describe("searchFoods", () => {
     expect(searchFoods(index, "olma rohlik", none)).toEqual([]);
   });
 
+  it("finds names with an apostrophe however they're typed", () => {
+    const burgers = indexFoods([food("Big Mac", "McDonald's"), food("Chips", "Lay’s"), food("Čokoláda", "Côte d'Or")]);
+    for (const query of ["mcdonald", "mcdonalds", "mcdonald's", "McDonald’s big"]) {
+      expect(names(searchFoods(burgers, query, none)), query).toEqual(["Big Mac"]);
+    }
+    expect(names(searchFoods(burgers, "lays", none))).toEqual(["Chips"]);
+    expect(names(searchFoods(burgers, "cote d or", none))).toEqual(["Čokoláda"]);
+  });
+
+  it("finds foods by their other names", () => {
+    const burgers = indexFoods([{ ...food("Big Mac", "McDonald's"), aliases: ["bigmac", "mekáč"] }]);
+    expect(names(searchFoods(burgers, "mekac bigmac", none))).toEqual(["Big Mac"]);
+  });
+
   it("ranks name starts, then word starts, then matches elsewhere", () => {
     expect(names(searchFoods(index, "rohlik", none))).toEqual(["Rohlík tukový", "Šunka na rohlík", "Minirohlíky"]);
   });
@@ -59,14 +73,10 @@ describe("normalize", () => {
 });
 
 describe("the real food lists", () => {
-  const load = (file: string) => (JSON.parse(readFileSync(`public/data/${file}`, "utf8")) as FoodFile).rows;
-  const foods = [...load("staples.json"), ...load("foods.json")].map(([id, name, brand]) => ({
-    ref: id,
-    name,
-    brand,
-    per100,
-  }));
-  const index = indexFoods(foods);
+  const load = <T>(file: string) => JSON.parse(readFileSync(`public/data/${file}.json`, "utf8")) as T;
+  const others = load<SourceInfo[]>("sources").flatMap(({ source }) => load<SourceFoods>(source).foods);
+  const products = load<FoodFile>("foods").rows.map(([id, name, brand]) => ({ id, name, brand, per100 }));
+  const index = indexFoods([...others, ...products].map(({ id, ...item }) => ({ ref: id, ...item })));
 
   it("finds Rohlík by typing rohlik", () => {
     expect(names(searchFoods(index, "rohlik", none)).some((name) => name.startsWith("Rohlík"))).toBe(true);

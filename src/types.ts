@@ -8,13 +8,13 @@ export type Nutrients = {
 
 export type Unit = "g" | "ml";
 
-/** A common amount of a food, in the food's unit. */
-export type Portion = { kind: "package" | "piece" | "serving"; amount: number };
+/** A common amount of a food, in the food's unit. The name is for foods with several sizes, such as "Malé". */
+export type Portion = { kind: "package" | "piece" | "serving"; name?: string; amount: number };
 
 /** What the amounts and nutrients of a food refer to. Both are missing if unknown. */
 export type Measure = { unit?: Unit; portions?: Portion[] };
 
-/** `off:<barcode>`, `base:<staple id>` or `user:<id>`. */
+/** `off:<barcode>`, `user:<id>`, or `<source>:<id>` for the sources in `data/sources/`, such as `base:banan`. */
 export type FoodRef = string;
 
 /** Any food that can be searched and logged, wherever it came from. */
@@ -25,6 +25,8 @@ export type Food = Measure & {
   per100: Nutrients;
   /** File name of its photo, without the ending. */
   photo?: string | undefined;
+  /** Other names it can be found by. */
+  aliases?: string[];
 };
 
 /** Entered by hand or fetched by barcode. */

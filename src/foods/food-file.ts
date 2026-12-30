@@ -1,14 +1,13 @@
-import type { Measure, Portion, Unit } from "../types.ts";
+import type { Food, Measure, Portion, Unit } from "../types.ts";
 
 /**
- * Format of the read-only food lists shipped in `public/data/`.
+ * Format of `public/data/foods.json`, the products from Open Food Facts.
  *
  * Rows are arrays rather than objects because that halves the file size.
  * Nutrients are per 100 g or 100 ml. `null` means unknown, never zero.
  */
 export type FoodRow = [
-  /** Barcode for `foods.json`, a fixed text id for `staples.json`. */
-  id: string,
+  barcode: string,
   name: string,
   brand: string | null,
   kcal: number,
@@ -30,6 +29,20 @@ export type FoodFile = {
   count: number;
   rows: FoodRow[];
 };
+
+/** A smaller source, such as a restaurant. The list of them is in `public/data/sources.json`. */
+export type SourceInfo = {
+  /** Its foods are in `public/data/<source>.json`. */
+  source: string;
+  name: string;
+  url: string;
+  /** When the values were read, YYYY-MM-DD. */
+  retrieved: string;
+  count: number;
+};
+
+/** Format of `public/data/<source>.json`, written by `scripts/build-sources.ts`. */
+export type SourceFoods = Omit<SourceInfo, "count"> & { foods: (Omit<Food, "ref" | "photo"> & { id: string })[] };
 
 const KINDS = ["package", "piece", "serving"] as const satisfies Portion["kind"][];
 

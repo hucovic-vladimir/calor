@@ -14,13 +14,14 @@ const banana: UsdaFood = {
 
 describe("buildStaples", () => {
   it("uses the Czech name and EU-style carbs", () => {
-    expect(buildStaples([source], [banana])).toEqual([["banan", "Banán", null, 89, 1.1, 20.2, 0.3]]);
+    expect(buildStaples([source], [banana])).toEqual([
+      { id: "banan", name: "Banán", unit: "g", per: 100, kcal: 89, protein: 1.1, carbs: 20.2, fat: 0.3 },
+    ]);
   });
 
   it("fails on a wrong id instead of using another food's values", () => {
     expect(() => buildStaples([source], [{ ...banana, description: "Beef, raw" }])).toThrow("expected");
     expect(() => buildStaples([source], [])).toThrow("not found");
-    expect(() => buildStaples([source, source], [banana])).toThrow("Duplicate");
   });
 });
 

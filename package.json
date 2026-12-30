@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "build:foods": "node scripts/build-foods.ts",
-    "build:staples": "node scripts/build-staples.ts",
+    "build:staples": "node scripts/build-staples.ts && npm run build:sources",
+    "build:sources": "node scripts/build-sources.ts",
     "build:photos": "node scripts/build-photos.ts",
     "upload:photos": "node --env-file=photos-upload.local scripts/upload-photos.ts",
     "build:icons": "node scripts/build-icons.ts"

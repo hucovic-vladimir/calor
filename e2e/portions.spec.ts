@@ -94,3 +94,37 @@ test("a food added by hand can have a package size and a unit", async ({ page })
   await expect(page.getByLabel("Amount in ml")).toBeVisible();
   await expect(page.getByRole("group", { name: "Common amounts" })).toBeHidden();
 });
+
+test("restaurant foods can be found by nickname and have named sizes", async ({ page }) => {
+  const url = "https://example.com/menu";
+  const fries = {
+    id: "hranolky",
+    name: "Hranolky",
+    brand: "Bobby's",
+    per100: { kcal: 300, protein: 4, carbs: 36, fat: 14 },
+    unit: "g" as const,
+    portions: [
+      { kind: "serving" as const, name: "Malé", amount: 80 },
+      { kind: "serving" as const, name: "Velké", amount: 150 },
+    ],
+    aliases: ["bobík"],
+  };
+  await useFoods(page, FOODS, [{ source: "bobbys", name: "Bobby's", url, retrieved: "2026-12-30", foods: [fries] }]);
+  await page.goto("/");
+  await choose(page, "bobbys", "Hranolky");
+  await size(page, "Malé (80 g)").click();
+  await expect(page.getByLabel("Amount in g")).toHaveValue("80");
+  await size(page, "Velké (150 g)").click();
+  await expect(size(page, "Malé (80 g)")).toHaveAttribute("aria-pressed", "false");
+  await size(page, "Velké (150 g)").click();
+  await expect(size(page, "2 × Velké (300 g)")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("total-kcal")).toHaveText("900 kcal");
+
+  await choose(page, "bobik", "Hranolky");
+  await expect(page.getByLabel("Amount in g")).toHaveValue("300");
+
+  await page.goto("/settings");
+  await expect(page.getByRole("listitem").filter({ hasText: "as of 30 December 2026" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bobby's" })).toHaveAttribute("href", url);
+});

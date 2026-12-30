@@ -1,5 +1,5 @@
 /**
- * Builds public/data/staples.json: everyday foods such as fruit, vegetables
+ * Builds data/sources/base.json: everyday foods such as fruit, vegetables
  * and meat, which Open Food Facts barely covers. Values come from USDA
  * FoodData Central (SR Legacy, public domain); the list of foods and their
  * Czech names is data/staples-source.json.
@@ -10,9 +10,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { serializeFoodFile } from "../src/foods/food-file.ts";
+import { localDay } from "../src/dates.ts";
 import { download } from "./download.ts";
 import { runDuckDb } from "./duckdb.ts";
+import { serializeSource } from "./sources.ts";
 import { buildStaples, type StapleSource, type UsdaFood } from "./staples.ts";
 
 const DATASET = "FoodData_Central_sr_legacy_food_csv_2018-04";
@@ -20,7 +21,7 @@ const SOURCE_URL = `https://fdc.nal.usda.gov/fdc-datasets/${DATASET}.zip`;
 const RAW_DIR = "data/raw/usda";
 const ZIP_FILE = `${RAW_DIR}/${DATASET}.zip`;
 const FOODS_FILE = `${RAW_DIR}/foods.json`;
-const OUTPUT_FILE = "public/data/staples.json";
+const OUTPUT_FILE = "data/sources/base.json";
 
 mkdirSync(RAW_DIR, { recursive: true });
 if (!existsSync(ZIP_FILE)) await download(SOURCE_URL, ZIP_FILE);
@@ -44,8 +45,15 @@ runDuckDb(`
 
 const sources = JSON.parse(readFileSync("data/staples-source.json", "utf8")) as StapleSource[];
 const usdaFoods = JSON.parse(readFileSync(FOODS_FILE, "utf8")) as UsdaFood[];
-const rows = buildStaples(sources, usdaFoods);
+const foods = buildStaples(sources, usdaFoods);
 
-const output = serializeFoodFile(new Date().toLocaleDateString("sv-SE"), rows);
+const output = serializeSource({
+  source: "base",
+  name: "USDA FoodData Central",
+  url: "https://fdc.nal.usda.gov",
+  retrieved: localDay(),
+  foods,
+});
+mkdirSync("data/sources", { recursive: true });
 writeFileSync(OUTPUT_FILE, output);
-console.log(`Wrote ${OUTPUT_FILE}: ${rows.length} foods, ${(output.length / 1000).toFixed(1)} kB`);
+console.log(`Wrote ${OUTPUT_FILE}: ${foods.length} foods`);

@@ -4,7 +4,7 @@ type IndexedFood = {
   food: Food;
   /** Normalised name. */
   name: string;
-  /** Normalised name and brand with a leading space, so " x" finds word beginnings. */
+  /** Normalised name, brand and other names with a leading space, so " x" finds word beginnings. */
   text: string;
 };
 export type FoodIndex = IndexedFood[];
@@ -23,16 +23,20 @@ export function normalize(text: string): string {
     .trim();
 }
 
+/** Everything a food can be found by. "McDonald's" is in it as "mcdonalds" too, because few people type the apostrophe. */
+function searchableText({ name, brand, aliases = [] }: Food): string {
+  const text = [name, brand ?? "", ...aliases].join(" ");
+  const joined = text.replace(/(?<=\p{L})['’´`](?=\p{L})/gu, "");
+  return ` ${normalize(text)}${joined === text ? "" : ` ${normalize(joined)}`}`;
+}
+
 /** Shorter names come first, which orders equally good matches. */
 const byName = (a: IndexedFood, b: IndexedFood): number =>
   a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /** Normalising is the slow part, so do this once per food list. */
 export function indexFoods(foods: Iterable<Food>): FoodIndex {
-  return Array.from(foods, (food) => {
-    const name = normalize(food.name);
-    return { food, name, text: ` ${name} ${normalize(food.brand ?? "")}` };
-  }).sort(byName);
+  return Array.from(foods, (food) => ({ food, name: normalize(food.name), text: searchableText(food) })).sort(byName);
 }
 
 export function mergeIndexes(a: FoodIndex, b: FoodIndex): FoodIndex {
@@ -40,7 +44,7 @@ export function mergeIndexes(a: FoodIndex, b: FoodIndex): FoodIndex {
 }
 
 /**
- * Every typed word must appear in the name or brand. Order: foods logged
+ * Every typed word must appear in the name, the brand or another name. Order: foods logged
  * before, names starting with the query, word beginnings, then anywhere.
  */
 export function searchFoods(

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Food, FoodRef, UserFood } from "../types.ts";
-import { rowToMeasure, type FoodFile } from "./food-file.ts";
+import { rowToMeasure, type FoodFile, type FoodRow, type SourceFoods, type SourceInfo } from "./food-file.ts";
 import { indexFoods, mergeIndexes, type FoodIndex } from "./search.ts";
 
 /** The read-only food lists shipped with the app. */
 type ShippedFoods = {
   foods: Food[];
   index: FoodIndex;
+  /** Of the products from Open Food Facts. */
   version: string;
   productCount: number;
-  stapleCount: number;
+  /** All others. */
+  sources: SourceInfo[];
 };
 
 /** Every food that can be searched: the shipped lists plus the user's own. */
@@ -22,30 +24,34 @@ export type Catalog = {
   retry: () => void;
 };
 
-async function fetchFoods(path: string, prefix: "off" | "base"): Promise<{ file: FoodFile; foods: Food[] }> {
+async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-  const file = (await response.json()) as FoodFile;
-  const foods = file.rows.map((row) => {
-    const [id, name, brand, kcal, protein, carbs, fat, photoNumber] = row;
-    const photo = typeof photoNumber === "number" ? `${id}.${photoNumber}` : undefined;
-    return { ref: `${prefix}:${id}`, name, brand, per100: { kcal, protein, carbs, fat }, photo, ...rowToMeasure(row) };
-  });
-  return { file, foods };
+  return (await response.json()) as T;
+}
+
+function rowToFood(row: FoodRow): Food {
+  const [code, name, brand, kcal, protein, carbs, fat, photoNumber] = row;
+  const photo = typeof photoNumber === "number" ? `${code}.${photoNumber}` : undefined;
+  return { ref: `off:${code}`, name, brand, per100: { kcal, protein, carbs, fat }, photo, ...rowToMeasure(row) };
+}
+
+async function fetchSources(): Promise<{ sources: SourceInfo[]; foods: Food[] }> {
+  const sources = await fetchJson<SourceInfo[]>("/data/sources.json");
+  const files = await Promise.all(sources.map(({ source }) => fetchJson<SourceFoods>(`/data/${source}.json`)));
+  const foods = files.flatMap(({ source, foods }) => foods.map(({ id, ...food }): Food => ({ ref: `${source}:${id}`, ...food })));
+  return { sources, foods };
 }
 
 async function loadShippedFoods(): Promise<ShippedFoods> {
-  const [staples, products] = await Promise.all([
-    fetchFoods("/data/staples.json", "base"),
-    fetchFoods("/data/foods.json", "off"),
-  ]);
-  const foods = [...staples.foods, ...products.foods];
+  const [others, products] = await Promise.all([fetchSources(), fetchJson<FoodFile>("/data/foods.json")]);
+  const foods = [...others.foods, ...products.rows.map(rowToFood)];
   return {
     foods,
     index: indexFoods(foods),
-    version: products.file.version,
-    productCount: products.file.count,
-    stapleCount: staples.file.count,
+    version: products.version,
+    productCount: products.count,
+    sources: others.sources,
   };
 }
 

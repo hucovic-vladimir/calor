@@ -6,6 +6,7 @@ import { NumberField } from "../components/Field.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { ReminderSection } from "../components/ReminderSection.tsx";
 import { TabBar } from "../components/TabBar.tsx";
+import { formatFullDate } from "../dates.ts";
 import type { Catalog } from "../foods/catalog.ts";
 import { describePlan } from "../goals/plan.ts";
 import { parseAmount } from "../numbers.ts";
@@ -88,8 +89,7 @@ export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, on
           <h2 id="food-list-heading">Food list</h2>
           {shipped && (
             <p data-testid="food-list-version">
-              Version {shipped.version}, with {shipped.productCount.toLocaleString("en-GB")} products and{" "}
-              {shipped.stapleCount.toLocaleString("en-GB")} everyday foods.
+              Version {shipped.version}, with {shipped.productCount.toLocaleString("en-GB")} products.
             </p>
           )}
           <p className="muted">
@@ -98,9 +98,19 @@ export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, on
             <ExternalLink href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</ExternalLink>
             . Product photos are by Open Food Facts contributors, under{" "}
             <ExternalLink href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</ExternalLink>, resized.
-            Everyday foods come from{" "}
-            <ExternalLink href="https://fdc.nal.usda.gov">USDA FoodData Central</ExternalLink>.
           </p>
+          {shipped && shipped.sources.length > 0 && (
+            <>
+              <p className="muted">Other foods come from:</p>
+              <ul className="contents muted">
+                {shipped.sources.map(({ source, name, url, count, retrieved }) => (
+                  <li key={source}>
+                    <ExternalLink href={url}>{name}</ExternalLink>, {count.toLocaleString("en-GB")} foods, as of {formatFullDate(retrieved)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       </main>
       <TabBar current="settings" />

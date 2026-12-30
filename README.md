@@ -13,7 +13,8 @@ A personal tracker for calories and macros, with foods sold in Czechia, and for 
 | `npm run typecheck` | TypeScript check |
 | `npm run build:foods` | Rebuild `public/data/foods.json` from the downloaded Open Food Facts export |
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
-| `npm run build:staples` | Rebuild `public/data/staples.json` after editing `data/staples-source.json` |
+| `npm run build:sources` | Check `data/sources/` and rebuild the app's copies, see [Adding a source](#adding-a-source) |
+| `npm run build:staples` | Rebuild the everyday foods after editing `data/staples-source.json` |
 | `npm run build:photos` | Download and shrink a front photo for each product. Normally run on GitHub, see [Photos](#photos) |
 | `npm run upload:photos` | Upload new photos to Azure Storage. Needs an upload key, see `scripts/upload-photos.ts` |
 | `npm run build:icons` | Rebuild the PNG icons after editing `public/icons/icon.svg` |
@@ -42,7 +43,7 @@ A push to `main` runs all tests on GitHub Actions, then uploads the tested build
 
 ## Food data
 
-Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The row format is in `src/foods/food-file.ts`.
+Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The formats of the files the app loads are in `src/foods/food-file.ts`.
 
 **`foods.json`**: packaged products tagged as sold in Czechia, by barcode. The cleaning rules are in `src/foods/clean.ts`. Two are worth knowing:
 
@@ -51,7 +52,34 @@ Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The row for
 
 Package, piece and serving sizes are read from the label text in `src/foods/portions.ts`. A size in ml is only right if the calories are per 100 ml too. Ice cream often breaks that rule, so its volume is never used.
 
-**`staples.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. The `id` values end up in saved log entries, so never change or reuse one.
+**`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it.
+
+### Adding a source
+
+Everything except Open Food Facts uses one format, with one file per source in `data/sources/`. Write it by hand or with a script, then run `npm run build:sources`. The app finds the new source by itself, including the credit in Settings.
+
+```json
+{
+  "source": "bistro",
+  "name": "Bistro",
+  "url": "https://example.com/menu",
+  "retrieved": "2026-12-30",
+  "brand": "Bistro",
+  "aliases": ["bistráč"],
+  "foods": [
+    { "id": "burger", "name": "Burger", "unit": "g", "per": 215, "kcal": 510, "protein": 24.7, "carbs": 40.4, "fat": 27.1,
+      "portions": [{ "amount": 215 }] },
+    { "id": "hranolky", "name": "Hranolky", "aliases": ["fries"], "unit": "g", "per": 100, "kcal": 286, "protein": 4, "carbs": 36, "fat": 14,
+      "portions": [{ "name": "Malé", "amount": 80 }, { "name": "Velké", "amount": 150 }] }
+  ]
+}
+```
+
+- `per` is the amount the values are for, so they can be copied as published, per portion or per 100. A food whose portion has no known weight can't be added yet.
+- `source` and `id` end up in saved log entries, so never change or reuse one. Entries keep their own copy of the values, so removing or correcting a food never changes past days.
+- `aliases` are other names people may search for, of one food or of the whole brand. `brand`, `aliases` and `portions` are optional.
+- The build stops at mistakes, such as a missing value, kilojoules instead of calories, or an id used twice. It only points out calories that don't fit the macros, because fibre and alcohol cause that too.
+- Before publishing a source, check that its owner allows it. This repository is public. Keep sources in separate files: mixing one into `foods.json` would put it under the ODbL.
 
 ## Photos
 
@@ -89,4 +117,4 @@ A push to `main` that changes `server/` runs its tests and deploys it. The app c
 
 - Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` is available under the same licence.
 - Photos: Open Food Facts contributors, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), resized. The licence covers the photo, not the brand or package design in it.
-- Staples: [USDA FoodData Central](https://fdc.nal.usda.gov), SR Legacy, public domain (CC0).
+- Everyday foods: [USDA FoodData Central](https://fdc.nal.usda.gov), SR Legacy, public domain (CC0).

@@ -12,22 +12,24 @@ type Props = {
   children?: ReactNode;
 };
 
+const isSameSize = (a: Portion, b: Portion): boolean => a.kind === b.kind && a.name === b.name;
+
 /** Amount field with a live preview, used for new entries and for editing. */
 export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
   const { name, brand, per100, photo, unit, portions = [] } = food;
   const [text, setText] = useState(String(initialAmount));
   /** The size button used last. Tapping it again adds one more. */
-  const [chosen, setChosen] = useState<{ kind: Portion["kind"]; count: number } | null>(null);
+  const [chosen, setChosen] = useState<{ portion: Portion; count: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const amount = parseAmount(text);
   const preview = amount === null ? null : nutrientsFor(per100, amount);
 
-  function choose({ kind, amount: size }: Portion) {
-    const count = chosen?.kind === kind ? chosen.count + 1 : 1;
-    setChosen({ kind, count });
-    setText(String(Math.round(count * size * 10) / 10));
+  function choose(portion: Portion) {
+    const count = chosen && isSameSize(chosen.portion, portion) ? chosen.count + 1 : 1;
+    setChosen({ portion, count });
+    setText(String(Math.round(count * portion.amount * 10) / 10));
     setError(null);
   }
 
@@ -79,12 +81,24 @@ export function AmountForm({ food, initialAmount, onSubmit, children }: Props) {
       {unit && portions.length > 0 && (
         <div className="portions" role="group" aria-label="Common amounts">
           {portions.map((portion) => {
-            const count = chosen?.kind === portion.kind ? chosen.count : null;
+            const count = chosen && isSameSize(chosen.portion, portion) ? chosen.count : null;
             const total = Math.round((count ?? 1) * portion.amount * 10) / 10;
             return (
-              <button key={portion.kind} type="button" aria-pressed={count !== null} onClick={() => choose(portion)}>
-                {count ?? 1} {portion.kind}
-                {(count ?? 1) > 1 && "s"} ({total.toLocaleString("en-GB")} {unit})
+              <button
+                key={portion.name ?? portion.kind}
+                type="button"
+                aria-pressed={count !== null}
+                onClick={() => choose(portion)}
+              >
+                {portion.name ? (
+                  <>
+                    {(count ?? 1) > 1 && `${count} × `}
+                    <span lang="cs">{portion.name}</span>
+                  </>
+                ) : (
+                  `${count ?? 1} ${portion.kind}${(count ?? 1) > 1 ? "s" : ""}`
+                )}{" "}
+                ({total.toLocaleString("en-GB")} {unit})
               </button>
             );
           })}
