@@ -16,11 +16,12 @@ A personal tracker for calories and macros, with foods sold in Czechia, and for 
 | `npm run build:sources` | Check `data/sources/` and rebuild the app's copies, see [Adding a source](#adding-a-source) |
 | `npm run build:staples` | Rebuild the everyday foods after editing `data/staples-source.json` |
 | `npm run build:mcdonalds` | Rebuild the McDonald's foods from its pages. Add `-- --refresh` to download them again |
+| `npm run build:kfc` | Rebuild the KFC foods from its table. Add `-- --refresh` to download it again |
 | `npm run build:photos` | Download and shrink a front photo for each product. Normally run on GitHub, see [Photos](#photos) |
 | `npm run upload:photos` | Upload new photos to Azure Storage. Needs an upload key, see `scripts/upload-photos.ts` |
 | `npm run build:icons` | Rebuild the PNG icons after editing `public/icons/icon.svg` |
 
-The data scripts need DuckDB (`brew install duckdb`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
+The data scripts need DuckDB and Poppler (`brew install duckdb poppler`) and run on a development machine only. Commit the files they write. Raw downloads go to `data/raw/`, which git ignores.
 
 ## Code layout
 
@@ -56,6 +57,8 @@ Package, piece and serving sizes are read from the label text in `src/foods/port
 **`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it.
 
 **`data/sources/mcdonalds-cz.json`**: the menu of McDonald's Czechia. Its pages show each value per portion and per 100 g but no weight, so `scripts/mcdonalds.ts` works the weight out from both. The script lists what it leaves out, and pages whose columns contradict each other.
+
+**`data/sources/kfc-cz.json`**: everything in the nutrition table of KFC Czechia, a PDF that changes with its promotions. It has grams for every portion, but drinks are really measured in ml, except bubble tea. Menus and most buckets aren't in the table, only what's in them.
 
 ### Adding a source
 
@@ -121,4 +124,5 @@ A push to `main` that changes `server/` runs its tests and deploys it. The app c
 - Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` is available under the same licence.
 - Photos: Open Food Facts contributors, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), resized. The licence covers the photo, not the brand or package design in it.
 - McDonald's: names and values from [mcdonalds.cz](https://www.mcdonalds.cz/menu/). The site states no licence for reuse, so remove them if McDonald's objects.
+- KFC: names and values from the table on [kfc.cz](https://kfc.cz/podminky). No licence for reuse is stated there either, so the same applies.
 - Everyday foods: [USDA FoodData Central](https://fdc.nal.usda.gov), SR Legacy, public domain (CC0).

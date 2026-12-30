@@ -7,6 +7,13 @@
     "count": 162
   },
   {
+    "source": "kfc-cz",
+    "name": "KFC",
+    "url": "https://kfc.cz/podminky",
+    "retrieved": "2026-12-30",
+    "count": 89
+  },
+  {
     "source": "mcdonalds-cz",
     "name": "McDonald's",
     "url": "https://www.mcdonalds.cz/menu/",
