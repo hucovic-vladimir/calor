@@ -174,5 +174,5 @@ console.log(`Kept from an earlier run: ${kept}. Total: ${Object.keys(numbers).le
 
 const sorted = Object.keys(numbers).sort();
 writeFileSync(NUMBERS_FILE, `{\n${sorted.map((code) => `"${code}":${numbers[code]}`).join(",\n")}\n}\n`);
-writeFileSync(FOODS_FILE, serializeFoodFile(foods.version, withPhotos(foods.rows, numbers)));
+writeFileSync(FOODS_FILE, serializeFoodFile(foods.version, withPhotos(foods.rows, numbers), foods.czech));
 console.log(`Wrote ${NUMBERS_FILE} and ${FOODS_FILE}. Next: npm run upload:photos`);

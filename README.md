@@ -46,7 +46,7 @@ A push to `main` runs all tests on GitHub Actions, then uploads the tested build
 
 Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The formats of the files the app loads are in `src/foods/food-file.ts`.
 
-**`foods.json`**: packaged products tagged as sold in Czechia, by barcode. The cleaning rules are in `src/foods/clean.ts`. Two are worth knowing:
+**`foods.json`**: packaged products from Open Food Facts, by barcode. First those marked as sold in Czechia, then those marked for Slovakia, and those whose barcode was issued in Czechia (859) or Slovakia (858). Search shows the second group after equally good matches, because it includes products that are only made here and sold elsewhere. A barcode only tells where its owner registered it, so it never leaves a product out. Anything else is looked up online when it is scanned. The cleaning rules are in `src/foods/clean.ts`. Two are worth knowing:
 
 - A calorie value that is clearly kilojoules is converted. This needs all three macros to agree, and no kJ value from the label that contradicts it.
 - `energy_100g` in the export is calculated from kcal when only kcal was entered, so it can't be used to check kcal.

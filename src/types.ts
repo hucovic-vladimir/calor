@@ -27,6 +27,8 @@ export type Food = Measure & {
   photo?: string | undefined;
   /** Other names it can be found by. */
   aliases?: string[];
+  /** Not marked as sold in Czechia, so equally good matches come first. */
+  foreign?: boolean;
 };
 
 /** Entered by hand or fetched by barcode. */

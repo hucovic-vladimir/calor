@@ -30,8 +30,9 @@ function searchableText({ name, brand, aliases = [] }: Food): string {
   return ` ${normalize(text)}${joined === text ? "" : ` ${normalize(joined)}`}`;
 }
 
-/** Shorter names come first, which orders equally good matches. */
+/** Orders equally good matches: foods sold in Czechia come first, then shorter names. */
 const byName = (a: IndexedFood, b: IndexedFood): number =>
+  Number(a.food.foreign ?? false) - Number(b.food.foreign ?? false) ||
   a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 /** Normalising is the slow part, so do this once per food list. */

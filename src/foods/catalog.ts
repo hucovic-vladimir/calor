@@ -30,10 +30,10 @@ async function fetchJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-function rowToFood(row: FoodRow): Food {
+function rowToFood(row: FoodRow, foreign: boolean): Food {
   const [code, name, brand, kcal, protein, carbs, fat, photoNumber] = row;
   const photo = typeof photoNumber === "number" ? `${code}.${photoNumber}` : undefined;
-  return { ref: `off:${code}`, name, brand, per100: { kcal, protein, carbs, fat }, photo, ...rowToMeasure(row) };
+  return { ref: `off:${code}`, name, brand, per100: { kcal, protein, carbs, fat }, photo, foreign, ...rowToMeasure(row) };
 }
 
 async function fetchSources(): Promise<{ sources: SourceInfo[]; foods: Food[] }> {
@@ -45,7 +45,7 @@ async function fetchSources(): Promise<{ sources: SourceInfo[]; foods: Food[] }>
 
 async function loadShippedFoods(): Promise<ShippedFoods> {
   const [others, products] = await Promise.all([fetchSources(), fetchJson<FoodFile>("/data/foods.json")]);
-  const foods = [...others.foods, ...products.rows.map(rowToFood)];
+  const foods = [...others.foods, ...products.rows.map((row, index) => rowToFood(row, index >= products.czech))];
   return {
     foods,
     index: indexFoods(foods),

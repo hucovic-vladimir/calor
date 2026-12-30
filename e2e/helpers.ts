@@ -12,7 +12,7 @@ export async function useFoods(page: Page, foods: FoodRow[] = FOODS, sources: So
   const serve = (file: string, body: string) =>
     page.route(`**/data/${file}.json`, (route) => route.fulfill({ contentType: "application/json", body }));
   const list = sources.map(({ foods, ...info }): SourceInfo => ({ ...info, count: foods.length }));
-  await serve("foods", serializeFoodFile("test", foods));
+  await serve("foods", serializeFoodFile("test", foods, foods.length));
   await serve("sources", JSON.stringify(list));
   for (const source of sources) await serve(source.source, JSON.stringify(source));
 }

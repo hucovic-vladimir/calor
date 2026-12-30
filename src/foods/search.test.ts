@@ -51,6 +51,16 @@ describe("searchFoods", () => {
     expect(names(searchFoods(index, "rohlik", none))).toEqual(["Rohlík tukový", "Šunka na rohlík", "Minirohlíky"]);
   });
 
+  it("shows products that aren't marked for Czechia after equally good matches", () => {
+    const mixed = indexFoods([
+      { ...food("Mlieko"), foreign: true },
+      { ...food("Mléko"), foreign: true },
+      food("Mléko polotučné"),
+      food("Čerstvé mléko"),
+    ]);
+    expect(names(searchFoods(mixed, "mleko", none))).toEqual(["Mléko polotučné", "Mléko", "Čerstvé mléko"]);
+  });
+
   it("puts foods logged before first, most recent on top", () => {
     const used = new Map([
       ["off:Minirohlíky", { lastUsed: "2026-12-01" }],
@@ -75,7 +85,8 @@ describe("normalize", () => {
 describe("the real food lists", () => {
   const load = <T>(file: string) => JSON.parse(readFileSync(`public/data/${file}.json`, "utf8")) as T;
   const others = load<SourceInfo[]>("sources").flatMap(({ source }) => load<SourceFoods>(source).foods);
-  const products = load<FoodFile>("foods").rows.map(([id, name, brand]) => ({ id, name, brand, per100 }));
+  const { rows, czech } = load<FoodFile>("foods");
+  const products = rows.map(([id, name, brand], row) => ({ id, name, brand, per100, foreign: row >= czech }));
   const index = indexFoods([...others, ...products].map(({ id, ...item }) => ({ ref: id, ...item })));
 
   it("finds Rohlík by typing rohlik", () => {

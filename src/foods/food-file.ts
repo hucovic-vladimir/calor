@@ -27,6 +27,8 @@ export type FoodFile = {
   /** Build date, YYYY-MM-DD. */
   version: string;
   count: number;
+  /** How many of the rows are marked as sold in Czechia. They come first, and the others are shown after them in search. */
+  czech: number;
   rows: FoodRow[];
 };
 
@@ -77,7 +79,7 @@ export function rowToMeasure([, , , , , , , , unit, ...sizes]: FoodRow): Measure
 }
 
 /** One row per line, so a refresh gives a readable git diff. */
-export function serializeFoodFile(version: string, rows: FoodRow[]): string {
+export function serializeFoodFile(version: string, rows: FoodRow[], czech: number): string {
   const lines = rows.map((row) => JSON.stringify(row)).join(",\n");
-  return `{"version":${JSON.stringify(version)},"count":${rows.length},"rows":[\n${lines}\n]}\n`;
+  return `{"version":${JSON.stringify(version)},"count":${rows.length},"czech":${czech},"rows":[\n${lines}\n]}\n`;
 }

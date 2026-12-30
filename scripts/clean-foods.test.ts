@@ -18,6 +18,7 @@ function product(overrides: Partial<RawProduct> = {}): RawProduct {
     serving: null,
     categories: null,
     modified: "1",
+    czech: true,
     ...overrides,
   };
 }
@@ -33,6 +34,17 @@ describe("cleanProducts", () => {
     expect(cleanOne({ name: "  Bílý   jogurt ", brand: " " }).rows[0]?.slice(1, 3)).toEqual(["Bílý jogurt", null]);
     expect(cleanOne({ name: "   " }).dropped["no name"]).toBe(1);
     expect(cleanOne({ name: null }).dropped["no name"]).toBe(1);
+  });
+
+  it("puts products marked for Czechia first, each group by barcode", () => {
+    const { rows, czech } = cleanProducts([
+      product({ code: "1", czech: false }),
+      product({ code: "3" }),
+      product({ code: "0", czech: false }),
+      product({ code: "2" }),
+    ]);
+    expect(rows.map(([code]) => code)).toEqual(["2", "3", "0", "1"]);
+    expect(czech).toBe(2);
   });
 
   it("puts a space after commas in brand lists", () => {
@@ -122,6 +134,6 @@ describe("cleanText", () => {
 describe("serializeFoodFile", () => {
   it("writes valid JSON with a version and count", () => {
     const { rows } = cleanProducts([product(), product({ code: "8590000000002" })]);
-    expect(JSON.parse(serializeFoodFile("2026-12-24", rows))).toEqual({ version: "2026-12-24", count: 2, rows });
+    expect(JSON.parse(serializeFoodFile("2026-12-24", rows, 1))).toEqual({ version: "2026-12-24", count: 2, czech: 1, rows });
   });
 });

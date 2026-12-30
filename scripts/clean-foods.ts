@@ -16,12 +16,16 @@ export type RawProduct = RawNutrients &
     name: string | null;
     brand: string | null;
     modified: string | null;
+    /** Marked as sold in Czechia. */
+    czech: boolean;
   };
 
 export type DropReason = "no barcode" | "no name" | NutrientProblem | "duplicate barcode";
 
 export type CleanResult = {
+  /** The Czech ones first, then the others, each by barcode. */
   rows: FoodRow[];
+  czech: number;
   dropped: Record<DropReason, number>;
   kcalFromKj: number;
   kjEnteredAsKcal: { name: string; before: number; after: number }[];
@@ -39,7 +43,7 @@ export function cleanProducts(products: RawProduct[]): CleanResult {
   };
   const kjEnteredAsKcal: CleanResult["kjEnteredAsKcal"] = [];
   let kcalFromKj = 0;
-  const byCode = new Map<string, { row: FoodRow; modified: number }>();
+  const byCode = new Map<string, { row: FoodRow; modified: number; czech: boolean }>();
 
   for (const product of products) {
     const code = (product.code ?? "").trim();
@@ -71,9 +75,10 @@ export function cleanProducts(products: RawProduct[]): CleanResult {
       kjEnteredAsKcal.push({ name, before: nutrients.kjEnteredAsKcal, after: kcal });
     }
     const measure = measureToColumns(readPortions(product));
-    byCode.set(code, { modified, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat, null, ...measure] });
+    byCode.set(code, { modified, czech: product.czech, row: [code, name, cleanBrand(product.brand), kcal, protein, carbs, fat, null, ...measure] });
   }
 
-  const rows = [...byCode.values()].map((entry) => entry.row).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  return { rows, dropped, kcalFromKj, kjEnteredAsKcal };
+  const entries = [...byCode.values()].sort((a, b) => Number(b.czech) - Number(a.czech) || (a.row[0] < b.row[0] ? -1 : 1));
+  const rows = entries.map((entry) => entry.row);
+  return { rows, czech: entries.filter((entry) => entry.czech).length, dropped, kcalFromKj, kjEnteredAsKcal };
 }

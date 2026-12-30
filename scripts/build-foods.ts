@@ -20,8 +20,12 @@ const PRODUCTS_FILE = `${RAW_DIR}/czech-foods.json`;
 const COUNTS_FILE = `${RAW_DIR}/czech-foods-counts.json`;
 const PHOTOS_FILE = "data/photos.json"; // Written by build-photos.ts
 const OUTPUT_FILE = "public/data/foods.json";
-const MIN_PRODUCTS = 5_000;
+const MIN_CZECH = 15_000;
 
+// Slovak shops sell mostly the same products. Barcodes that start with 859 or
+// 858 were issued in Czechia or Slovakia, so they add products nobody has
+// marked yet, but also some that are only made here and sold elsewhere.
+//
 // `store_rejects` skips unreadable lines like `ignore_errors` does, but also
 // records them, so the report can show if any were lost.
 const SQL = `
@@ -39,9 +43,12 @@ const SQL = `
     quantity,
     serving_size AS serving,
     categories_tags AS categories,
-    last_modified_t AS modified
+    last_modified_t AS modified,
+    coalesce(countries_tags LIKE '%en:czech-republic%', false) AS czech
   FROM read_csv('${RAW_FILE}', delim='\\t', header=true, quote='', all_varchar=true, store_rejects=true)
-  WHERE countries_tags LIKE '%en:czech-republic%';
+  WHERE countries_tags LIKE '%en:czech-republic%'
+    OR countries_tags LIKE '%en:slovakia%'
+    OR (length(code) = 13 AND (code LIKE '859%' OR code LIKE '858%'));
   COPY products TO '${PRODUCTS_FILE}' (FORMAT json, ARRAY true);
   COPY (SELECT count(DISTINCT line) AS unreadable FROM reject_errors) TO '${COUNTS_FILE}' (FORMAT json, ARRAY true);
 `;
@@ -65,12 +72,13 @@ runDuckDb(SQL);
 const products = JSON.parse(readFileSync(PRODUCTS_FILE, "utf8")) as RawProduct[];
 const [counts] = JSON.parse(readFileSync(COUNTS_FILE, "utf8")) as { unreadable: number }[];
 
-const { rows: cleaned, dropped, kcalFromKj, kjEnteredAsKcal } = cleanProducts(products);
+const { rows: cleaned, czech, dropped, kcalFromKj, kjEnteredAsKcal } = cleanProducts(products);
 const photos = JSON.parse(readFileSync(PHOTOS_FILE, "utf8")) as PhotoNumbers;
 const rows = withPhotos(cleaned, photos);
 
 console.log("\nMatched");
-line("Tagged Czechia", products.length);
+line("Marked for Czechia", products.filter((product) => product.czech).length);
+line("Slovakia, or barcode 859 or 858", products.filter((product) => !product.czech).length);
 line("Unreadable lines, whole export", counts?.unreadable ?? 0);
 console.log("Dropped");
 for (const [reason, count] of Object.entries(dropped)) line(reason, count);
@@ -93,20 +101,21 @@ line("serving", rows.filter((row) => row[11]).length);
 line("Photos", rows.filter((row) => typeof row[7] === "number").length);
 
 // Checked before writing, so a bad filter can't replace a good file.
-if (rows.length < MIN_PRODUCTS) {
+if (czech < MIN_CZECH) {
   throw new Error(
-    `Only ${rows.length} products remain, expected at least ${MIN_PRODUCTS}. ` +
+    `Only ${czech} products marked for Czechia remain, expected at least ${MIN_CZECH}. ` +
       `The country filter is probably wrong. ${OUTPUT_FILE} was not changed.`,
   );
 }
 
 const version = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
-const output = serializeFoodFile(version, rows);
+const output = serializeFoodFile(version, rows, czech);
 mkdirSync("public/data", { recursive: true });
 writeFileSync(OUTPUT_FILE, output);
 
 console.log("Result");
 line("Products", rows.length);
+line("of them marked for Czechia", czech);
 line("File size", megabytes(Buffer.byteLength(output)));
 line("Compressed (gzip)", megabytes(gzipSync(output).length));
 line("Data version", version);
