@@ -4,6 +4,7 @@
     "name": "USDA FoodData Central",
     "url": "https://fdc.nal.usda.gov",
     "retrieved": "2026-12-30",
+    "basic": true,
     "count": 162
   },
   {

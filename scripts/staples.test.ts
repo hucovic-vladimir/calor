@@ -19,6 +19,10 @@ describe("buildStaples", () => {
     ]);
   });
 
+  it("keeps the other names", () => {
+    expect(buildStaples([{ ...source, aliases: ["banana"] }], [banana])[0]).toMatchObject({ aliases: ["banana"] });
+  });
+
   it("fails on a wrong id instead of using another food's values", () => {
     expect(() => buildStaples([source], [{ ...banana, description: "Beef, raw" }])).toThrow("expected");
     expect(() => buildStaples([source], [])).toThrow("not found");

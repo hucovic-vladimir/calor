@@ -61,6 +61,51 @@ describe("searchFoods", () => {
     expect(names(searchFoods(mixed, "mleko", none))).toEqual(["Mléko polotučné", "Mléko", "Čerstvé mléko"]);
   });
 
+  describe("with basic foods", () => {
+    const basic = (name: string, ...aliases: string[]): Food => ({ ...food(name), ref: `base:${name}`, basic: true, aliases });
+    const mixed = indexFoods([
+      basic("Lilek", "eggplant"),
+      basic("Vejce syrové", "vajíčka syrová", "egg raw"),
+      basic("Vejce smažené", "egg fried"),
+      basic("Vaječný bílek", "bílek", "egg white"),
+      food("Vejce", "Billa"),
+      food("Egg", "Billa"),
+      food("Sýr"),
+      food("Veggie burger"),
+    ]);
+
+    it("shows them before products, in the order of the list", () => {
+      expect(names(searchFoods(mixed, "vejce", none))).toEqual(["Vejce syrové", "Vejce smažené", "Vejce"]);
+      expect(names(searchFoods(mixed, "vejc", none))).toEqual(["Vejce syrové", "Vejce smažené", "Vejce"]);
+      expect(names(searchFoods(mixed, "vajíčka", none))).toEqual(["Vejce syrové"]);
+      expect(names(searchFoods(mixed, "raw egg", none))).toEqual(["Vejce syrové"]);
+    });
+
+    it("shows them after products if only another word starts the same", () => {
+      expect(names(searchFoods(mixed, "egg", none))).toEqual([
+        "Vejce syrové",
+        "Vejce smažené",
+        "Vaječný bílek",
+        "Egg",
+        "Lilek",
+        "Veggie burger",
+      ]);
+      expect(names(searchFoods(mixed, "sýr", none))).toEqual(["Sýr", "Vejce syrové"]);
+    });
+
+    it("keeps foods logged before on top, unless the query is only inside a word", () => {
+      const used = new Map(["off:Egg", "off:Veggie burger"].map((ref) => [ref, { lastUsed: "2026-12-01" }]));
+      expect(names(searchFoods(mixed, "egg", used))).toEqual([
+        "Egg",
+        "Vejce syrové",
+        "Vejce smažené",
+        "Vaječný bílek",
+        "Veggie burger",
+        "Lilek",
+      ]);
+    });
+  });
+
   it("puts foods logged before first, most recent on top", () => {
     const used = new Map([
       ["off:Minirohlíky", { lastUsed: "2026-12-01" }],
@@ -84,7 +129,9 @@ describe("normalize", () => {
 
 describe("the real food lists", () => {
   const load = <T>(file: string) => JSON.parse(readFileSync(`public/data/${file}.json`, "utf8")) as T;
-  const others = load<SourceInfo[]>("sources").flatMap(({ source }) => load<SourceFoods>(source).foods);
+  const others = load<SourceInfo[]>("sources").flatMap(({ source, basic = false }) =>
+    load<SourceFoods>(source).foods.map((item) => ({ ...item, basic })),
+  );
   const { rows, czech } = load<FoodFile>("foods");
   const products = rows.map(([id, name, brand], row) => ({ id, name, brand, per100, foreign: row >= czech }));
   const index = indexFoods([...others, ...products].map(({ id, ...item }) => ({ ref: id, ...item })));
@@ -93,8 +140,27 @@ describe("the real food lists", () => {
     expect(names(searchFoods(index, "rohlik", none)).some((name) => name.startsWith("Rohlík"))).toBe(true);
   });
 
-  it("offers the plain staple first", () => {
-    expect(names(searchFoods(index, "banan", none))[0]).toBe("Banán");
+  it.each([
+    ["Vejce syrové", "vejce", "vejc", "vajíčka", "egg", "eggs"],
+    ["Banán", "banan", "banány", "banana"],
+    ["Jablko", "jablko", "jablka", "apple"],
+    ["Rajče", "rajče", "rajčata", "tomato"],
+    ["Kuřecí prsa syrová", "kuřecí", "kuřecí prsa", "chicken", "chicken breast"],
+    ["Rýže bílá syrová", "rýže", "rice"],
+    ["Ovesné vločky", "vločky", "ovesné vločky", "oats"],
+    ["Hovězí zadní syrové", "hovězí", "beef"],
+  ])("offers %s first", (name, ...queries) => {
+    for (const query of queries) expect(names(searchFoods(index, query, none))[0], query).toBe(name);
+  });
+
+  it("offers products first when they're what was typed", () => {
+    for (const [query, start] of [["sýr", "syr"], ["butter", "butter"], ["big mac", "big mac"], ["nutella", "nutella"]] as const) {
+      expect(normalize(searchFoods(index, query, none)[0]!.name), query).toMatch(new RegExp(`^${start}`));
+    }
+  });
+
+  it("finds every basic food first by its own name", () => {
+    for (const { name } of others.filter(({ basic }) => basic)) expect(names(searchFoods(index, name, none))[0], name).toBe(name);
   });
 });
 

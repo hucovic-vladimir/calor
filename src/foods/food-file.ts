@@ -40,6 +40,8 @@ export type SourceInfo = {
   url: string;
   /** When the values were read, YYYY-MM-DD. */
   retrieved: string;
+  /** Its foods are plain ones such as an egg, not products. Search shows them first. */
+  basic?: true;
   count: number;
 };
 

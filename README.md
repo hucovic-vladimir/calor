@@ -54,7 +54,7 @@ Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The formats
 
 Package, piece and serving sizes are read from the label text in `src/foods/portions.ts`. A size in ml is only right if the calories are per 100 ml too. Ice cream often breaks that rule, so its volume is never used.
 
-**`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it.
+**`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. Search shows them before products, in the order of `data/staples-source.json`, so raw comes before cooked. That file also has their other names, such as "vajíčka" and "egg". The main noun has to come first in those ("egg raw"), because a basic food only goes on top if that word was typed.
 
 **`data/sources/mcdonalds-cz.json`**: the menu of McDonald's Czechia. Its pages show each value per portion and per 100 g but no weight, so `scripts/mcdonalds.ts` works the weight out from both. The script lists what it leaves out, and pages whose columns contradict each other.
 
@@ -84,6 +84,7 @@ Everything except Open Food Facts uses one format, with one file per source in `
 - `per` is the amount the values are for, so they can be copied as published, per portion or per 100. A food whose portion has no known weight can't be added yet.
 - `source` and `id` end up in saved log entries, so never change or reuse one. Entries keep their own copy of the values, so removing or correcting a food never changes past days.
 - `aliases` are other names people may search for, of one food or of the whole brand. `brand`, `aliases` and `portions` are optional.
+- `"basic": true` next to `source` is for plain foods without a brand. Search then shows them before products.
 - The build stops at mistakes, such as a missing value, kilojoules instead of calories, or an id used twice. It only points out calories that don't fit the macros, because fibre and alcohol cause that too.
 - Before publishing a source, check that its owner allows it. This repository is public. Keep sources in separate files: mixing one into `foods.json` would put it under the ODbL.
 

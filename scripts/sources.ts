@@ -15,6 +15,8 @@ export type SourceFile = {
   url: string;
   /** When the values were read, YYYY-MM-DD. */
   retrieved: string;
+  /** For plain foods such as an egg, not products. Search shows them first, in the order of the file. */
+  basic?: true;
   /** The brand of all its foods. */
   brand?: string;
   /** Other names for the brand that people may search for. */
@@ -62,7 +64,7 @@ const round1 = (value: number): number => Math.round(value * 10) / 10;
 export function checkSource(file: SourceFile): CheckedSource {
   const problems: string[] = [];
   const warnings: string[] = [];
-  const { source, name, url, retrieved, brand, aliases: brandAliases = [] } = file;
+  const { source, name, url, retrieved, basic, brand, aliases: brandAliases = [] } = file;
   if (!ID.test(source) || RESERVED.includes(source)) problems.push(`"${source}" can't be used as the id of a source`);
   if (!isText(name)) problems.push("The source has no name");
   if (!/^https:\/\//.test(url)) problems.push("The source has no https address");
@@ -119,7 +121,7 @@ export function checkSource(file: SourceFile): CheckedSource {
       ...(words.length > 0 && { aliases: words }),
     };
   });
-  return { shipped: { source, name, url, retrieved, foods }, problems, warnings };
+  return { shipped: { source, name, url, retrieved, ...(basic && { basic }), foods }, problems, warnings };
 }
 
 /** One food per line, so an update gives a readable git diff. */

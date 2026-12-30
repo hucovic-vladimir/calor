@@ -29,6 +29,8 @@ export type Food = Measure & {
   aliases?: string[];
   /** Not marked as sold in Czechia, so equally good matches come first. */
   foreign?: boolean;
+  /** A plain food such as an egg, not a product, so it comes before products. */
+  basic?: boolean;
 };
 
 /** Entered by hand or fetched by barcode. */

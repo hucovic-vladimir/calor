@@ -39,7 +39,9 @@ function rowToFood(row: FoodRow, foreign: boolean): Food {
 async function fetchSources(): Promise<{ sources: SourceInfo[]; foods: Food[] }> {
   const sources = await fetchJson<SourceInfo[]>("/data/sources.json");
   const files = await Promise.all(sources.map(({ source }) => fetchJson<SourceFoods>(`/data/${source}.json`)));
-  const foods = files.flatMap(({ source, foods }) => foods.map(({ id, ...food }): Food => ({ ref: `${source}:${id}`, ...food })));
+  const foods = files.flatMap(({ source, basic = false, foods }) =>
+    foods.map(({ id, ...food }): Food => ({ ref: `${source}:${id}`, basic, ...food })),
+  );
   return { sources, foods };
 }
 

@@ -5,6 +5,11 @@ export type StapleSource = {
   /** Used in saved log entries, so never change or reuse one. */
   id: string;
   name: string;
+  /**
+   * Other forms of the name, and English ones. The main noun comes first ("egg raw"),
+   * because that's what search looks at: "syrové vejce" would come up for "sýr".
+   */
+  aliases?: string[];
   fdcId: number;
   /** Expected USDA description. Guards against a mistyped fdcId. */
   usda: string;
@@ -34,7 +39,7 @@ const round1 = (value: number | null): number | null => (value === null ? null :
 
 export function buildStaples(sources: StapleSource[], usdaFoods: UsdaFood[]): SourceFood[] {
   const byFdcId = new Map(usdaFoods.map((food) => [food.fdcId, food]));
-  return sources.map(({ id, name, fdcId, usda }) => {
+  return sources.map(({ id, name, aliases, fdcId, usda }) => {
     const food = byFdcId.get(fdcId);
     if (!food) throw new Error(`${name}: USDA food ${fdcId} not found`);
     if (food.description !== usda) {
@@ -43,6 +48,6 @@ export function buildStaples(sources: StapleSource[], usdaFoods: UsdaFood[]): So
     const kcal = round1(food.kcal);
     if (kcal === null) throw new Error(`${name}: no calorie value`);
     const [protein, carbs, fat] = [round1(food.protein), round1(euCarbs(food.carbs, food.fibre)), round1(food.fat)];
-    return { id, name, unit: "g", per: 100, kcal, protein, carbs, fat };
+    return { id, name, ...(aliases && { aliases }), unit: "g", per: 100, kcal, protein, carbs, fat };
   });
 }

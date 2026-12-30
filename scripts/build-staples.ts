@@ -52,6 +52,7 @@ const output = serializeSource({
   name: "USDA FoodData Central",
   url: "https://fdc.nal.usda.gov",
   retrieved: localDay(),
+  basic: true,
   foods,
 });
 mkdirSync("data/sources", { recursive: true });
