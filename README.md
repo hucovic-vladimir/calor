@@ -15,6 +15,7 @@ A personal tracker for calories and macros, with foods sold in Czechia, and for 
 | `npm run build:foods -- --refresh` | The same, but download the export again first (about 1.6 GB) |
 | `npm run build:sources` | Check `data/sources/` and rebuild the app's copies, see [Adding a source](#adding-a-source) |
 | `npm run build:staples` | Rebuild the everyday foods after editing `data/staples-source.json` |
+| `npm run build:typical` | Rebuild milk, cheese, bread and similar after editing `scripts/typical-foods.ts`. `build:foods` does this too |
 | `npm run build:mcdonalds` | Rebuild the McDonald's foods from its pages. Add `-- --refresh` to download them again |
 | `npm run build:kfc` | Rebuild the KFC foods from its table. Add `-- --refresh` to download it again |
 | `npm run build:photos` | Download and shrink a front photo for each product. Normally run on GitHub, see [Photos](#photos) |
@@ -54,7 +55,9 @@ Nutrients are per 100 g or 100 ml. `null` means unknown, never zero. The formats
 
 Package, piece and serving sizes are read from the label text in `src/foods/portions.ts`. A size in ml is only right if the calories are per 100 ml too. Ice cream often breaks that rule, so its volume is never used.
 
-**`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. Search shows them before products, in the order of `data/staples-source.json`, so raw comes before cooked. That file also has their other names, such as "vajíčka" and "egg". The main noun has to come first in those ("egg raw"), because a basic food only goes on top if that word was typed.
+**`data/sources/base.json`**: everyday foods such as fruit, vegetables and meat. US carbs include fibre and EU ones don't, so the script subtracts it. Search shows them before products, in the order of `data/staples-source.json`, so raw comes before cooked. That file also has their other names, such as "vajíčka" and "egg". The main noun has to come first in those ("egg raw"), because a basic food only goes on top if that word was typed. Weights of pieces and spoons are USDA's too. Potatoes have none, because the US ones are about twice as big as ours.
+
+**`data/sources/typical-cz.json`**: plain foods that USDA has no good match for, such as Czech milk, cheese, bread and ham. Each value is the median of the Czech products in `foods.json` that match a pattern in `scripts/typical-foods.ts`. Products far from the others are left out, and so are labels whose calories don't fit their macros. A food needs at least five different products, or three if there are few, such as rohlík, and they have to be close together. The script prints how many it used. Czech food tables would be the better source, but the terms of [nutridatabaze.cz](https://www.nutridatabaze.cz) don't allow passing its data on.
 
 **`data/sources/mcdonalds-cz.json`**: the menu of McDonald's Czechia. Its pages show each value per portion and per 100 g but no weight, so `scripts/mcdonalds.ts` works the weight out from both. The script lists what it leaves out, and pages whose columns contradict each other.
 
@@ -84,6 +87,7 @@ Everything except Open Food Facts uses one format, with one file per source in `
 - `per` is the amount the values are for, so they can be copied as published, per portion or per 100. A food whose portion has no known weight can't be added yet.
 - `source` and `id` end up in saved log entries, so never change or reuse one. Entries keep their own copy of the values, so removing or correcting a food never changes past days.
 - `aliases` are other names people may search for, of one food or of the whole brand. `brand`, `aliases` and `portions` are optional.
+- A portion is shown as "1 serving", or as "1 piece" with `"kind": "piece"`. With several of a kind, each needs a `name`.
 - `"basic": true` next to `source` is for plain foods without a brand. Search then shows them before products.
 - The build stops at mistakes, such as a missing value, kilojoules instead of calories, or an id used twice. It only points out calories that don't fit the macros, because fibre and alcohol cause that too.
 - Before publishing a source, check that its owner allows it. This repository is public. Keep sources in separate files: mixing one into `foods.json` would put it under the ODbL.
@@ -122,7 +126,7 @@ A push to `main` that changes `server/` runs its tests and deploys it. The app c
 
 ## Data licences
 
-- Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` is available under the same licence.
+- Packaged products: [Open Food Facts](https://world.openfoodfacts.org), under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). `foods.json` and the typical values made from it (`typical-cz.json`) are available under the same licence.
 - Photos: Open Food Facts contributors, under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), resized. The licence covers the photo, not the brand or package design in it.
 - McDonald's: names and values from [mcdonalds.cz](https://www.mcdonalds.cz/menu/). The site states no licence for reuse, so remove them if McDonald's objects.
 - KFC: names and values from the table on [kfc.cz](https://kfc.cz/podminky). No licence for reuse is stated there either, so the same applies.

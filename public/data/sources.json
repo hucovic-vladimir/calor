@@ -20,5 +20,13 @@
     "url": "https://www.mcdonalds.cz/menu/",
     "retrieved": "2026-12-30",
     "count": 144
+  },
+  {
+    "source": "typical-cz",
+    "name": "Open Food Facts (typical values of Czech products)",
+    "url": "https://world.openfoodfacts.org",
+    "retrieved": "2026-12-30",
+    "basic": true,
+    "count": 55
   }
 ]

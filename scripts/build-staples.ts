@@ -25,9 +25,14 @@ const OUTPUT_FILE = "data/sources/base.json";
 
 mkdirSync(RAW_DIR, { recursive: true });
 if (!existsSync(ZIP_FILE)) await download(SOURCE_URL, ZIP_FILE);
-execFileSync("unzip", ["-q", "-o", "-j", ZIP_FILE, `${DATASET}/food.csv`, `${DATASET}/food_nutrient.csv`, "-d", RAW_DIR]);
+execFileSync("unzip", ["-q", "-o", "-j", ZIP_FILE, `${DATASET}/food.csv`, `${DATASET}/food_nutrient.csv`, `${DATASET}/food_portion.csv`, "-d", RAW_DIR]);
 
 runDuckDb(`
+  CREATE TABLE portions AS
+  SELECT fdc_id, list({ label: modifier, count: CAST(amount AS DOUBLE), grams: CAST(gram_weight AS DOUBLE) } ORDER BY id) AS portions
+  FROM read_csv('${RAW_DIR}/food_portion.csv', all_varchar=true)
+  WHERE CAST(amount AS DOUBLE) > 0
+  GROUP BY fdc_id;
   COPY (
     SELECT
       CAST(food.fdc_id AS INTEGER) AS "fdcId",
@@ -36,9 +41,11 @@ runDuckDb(`
       max(CAST(amount AS DOUBLE)) FILTER (nutrient_id = '1003') AS protein,
       max(CAST(amount AS DOUBLE)) FILTER (nutrient_id = '1005') AS carbs,
       max(CAST(amount AS DOUBLE)) FILTER (nutrient_id = '1079') AS fibre,
-      max(CAST(amount AS DOUBLE)) FILTER (nutrient_id = '1004') AS fat
+      max(CAST(amount AS DOUBLE)) FILTER (nutrient_id = '1004') AS fat,
+      portions
     FROM read_csv('${RAW_DIR}/food.csv', all_varchar=true) food
     JOIN read_csv('${RAW_DIR}/food_nutrient.csv', all_varchar=true) nutrient USING (fdc_id)
+    LEFT JOIN portions USING (fdc_id)
     GROUP BY ALL
   ) TO '${FOODS_FILE}' (FORMAT json, ARRAY true);
 `);

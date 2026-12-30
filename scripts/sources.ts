@@ -38,8 +38,16 @@ export type SourceFood = {
   protein: number | null;
   carbs: number | null;
   fat: number | null;
-  /** In the unit. A name is only needed if there are several. */
-  portions?: { name?: string; amount: number }[];
+  portions?: SourcePortion[];
+};
+
+export type SourcePortion = {
+  /** Only needed if there are several of the same kind. */
+  name?: string;
+  /** Shown as "1 piece", for example, if there's no name. A serving if missing. */
+  kind?: Portion["kind"];
+  /** In the unit of the food. */
+  amount: number;
 };
 
 export type CheckedSource = {
@@ -52,6 +60,7 @@ export type CheckedSource = {
 
 /** Taken by Open Food Facts, which has its own format, and by foods the user adds. */
 const RESERVED = ["off", "user"];
+const KINDS: Portion["kind"][] = ["package", "piece", "serving"];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_PORTION = 5000;
 
@@ -103,13 +112,18 @@ export function checkSource(file: SourceFile): CheckedSource {
       }
     }
 
-    for (const { amount, name: size } of portions) {
+    for (const { amount, kind, name: size } of portions) {
       if (!isNumber(amount) || amount === 0 || amount > MAX_PORTION) problem(`a portion of ${amount} ${unit}`);
-      if (portions.length > 1 && !isText(size)) problem("with several portions, each needs a name");
+      if (kind !== undefined && !KINDS.includes(kind)) problem(`"${kind}" isn't a kind of portion`);
+      if (size !== undefined && !isText(size)) problem("a portion's name is empty, or has spaces around it");
     }
-    for (const size of repeated(portions.map((portion) => portion.name))) problem(`two portions are called "${size}"`);
+    // The app shows the kind if there's no name.
+    for (const size of repeated(portions.flatMap(({ name: size }) => size ?? []))) problem(`two portions are called "${size}"`);
+    for (const kind of repeated(portions.flatMap(({ name: size, kind = "serving" }) => (size ? [] : [kind])))) {
+      problem(`with several portions of the kind "${kind}", each needs a name`);
+    }
 
-    const sizes = portions.map(({ name: size, amount }): Portion => ({ kind: "serving", ...(size && { name: size }), amount }));
+    const sizes = portions.map(({ name: size, kind = "serving", amount }): Portion => ({ kind, ...(size && { name: size }), amount }));
     const words = [...aliases, ...brandAliases];
     return {
       id,

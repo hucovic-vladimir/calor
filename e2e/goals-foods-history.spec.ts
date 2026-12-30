@@ -140,6 +140,6 @@ test("adding from History ends on Today", async ({ page }) => {
 test("Settings shows the food list version and credits the sources", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByTestId("food-list-version")).toHaveText(/^Version \d{4}-\d\d-\d\d, with 2\d,\d{3} products/);
-  await expect(page.getByRole("link", { name: "Open Food Facts" })).toHaveAttribute("href", /openfoodfacts\.org/);
+  await expect(page.getByRole("link", { name: "Open Food Facts", exact: true })).toHaveAttribute("href", /openfoodfacts\.org/);
   await expect(page.getByRole("link", { name: /ODbL/ })).toBeVisible();
 });

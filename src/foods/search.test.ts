@@ -149,12 +149,20 @@ describe("the real food lists", () => {
     ["Rýže bílá syrová", "rýže", "rice"],
     ["Ovesné vločky", "vločky", "ovesné vločky", "oats"],
     ["Hovězí zadní syrové", "hovězí", "beef"],
+    ["Mléko polotučné 1,5 %", "mléko", "milk"],
+    ["Máslo", "máslo", "butter"],
+    ["Eidam 30 %", "eidam", "sýr", "cheese"],
+    ["Jogurt bílý", "jogurt", "bílý jogurt", "yogurt"],
+    ["Tvaroh odtučněný", "tvaroh", "quark"],
+    ["Chléb konzumní", "chléb", "chleba", "bread"],
+    ["Rohlík tukový", "rohlík", "rohlik"],
+    ["Šunka vepřová", "šunka", "ham"],
   ])("offers %s first", (name, ...queries) => {
     for (const query of queries) expect(names(searchFoods(index, query, none))[0], query).toBe(name);
   });
 
   it("offers products first when they're what was typed", () => {
-    for (const [query, start] of [["sýr", "syr"], ["butter", "butter"], ["big mac", "big mac"], ["nutella", "nutella"]] as const) {
+    for (const [query, start] of [["big mac", "big mac"], ["nutella", "nutella"], ["kofola", "kofola"], ["milka", "milka"]] as const) {
       expect(normalize(searchFoods(index, query, none)[0]!.name), query).toMatch(new RegExp(`^${start}`));
     }
   });

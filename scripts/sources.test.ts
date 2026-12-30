@@ -41,6 +41,15 @@ describe("checkSource", () => {
     ]);
   });
 
+  it("keeps the kind and the names of portions", () => {
+    const portions: SourceFood["portions"] = [{ kind: "piece", amount: 123 }, { kind: "piece", name: "Cherry", amount: 17 }, { name: "Porce", amount: 80 }];
+    expect(checkSource(source([{ ...burger, portions }])).shipped.foods[0]!.portions).toEqual([
+      { kind: "piece", amount: 123 },
+      { kind: "piece", name: "Cherry", amount: 17 },
+      { kind: "serving", name: "Porce", amount: 80 },
+    ]);
+  });
+
   it("keeps unknown values unknown", () => {
     expect(checkSource(source([{ ...burger, fat: null }])).shipped.foods[0]!.per100.fat).toBeNull();
   });
@@ -55,6 +64,7 @@ describe("checkSource", () => {
     ["an unknown unit", { unit: "oz" as never }, "unit"],
     ["an id that can't be an address", { id: "Můj burger" }, "ids can only"],
     ["sizes without names", { portions: [{ amount: 100 }, { amount: 200 }] }, "needs a name"],
+    ["an unknown kind of portion", { portions: [{ kind: "slice" as "piece", amount: 20 }] }, "isn't a kind of portion"],
     ["a size used twice", { portions: [{ name: "Malé", amount: 100 }, { name: "Malé", amount: 200 }] }, "Malé"],
     ["a portion of nothing", { portions: [{ amount: 0 }] }, "a portion of 0"],
   ])("refuses %s", (_, change, message) => {

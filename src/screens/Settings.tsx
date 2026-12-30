@@ -94,7 +94,7 @@ export function Settings({ goals, goalPlan, userFoods, habitRecords, catalog, on
           )}
           <p className="muted">
             Products come from <ExternalLink href="https://world.openfoodfacts.org">Open Food Facts</ExternalLink>. The
-            product list is available under the{" "}
+            product list, and the typical values worked out from it, are available under the{" "}
             <ExternalLink href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL)</ExternalLink>
             . Product photos are by Open Food Facts contributors, under{" "}
             <ExternalLink href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</ExternalLink>, resized.
