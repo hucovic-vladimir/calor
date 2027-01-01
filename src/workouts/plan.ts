@@ -56,6 +56,8 @@ const FIRST_SETS = 2;
 const MAX_SETS = 4;
 /** A fourth set is worth less than a set of something else. */
 const FOURTH_SET_VALUE = 0.6;
+/** The fuller a day is, the less another set there is worth, so that the days get about equally long. */
+const FULL_DAY_PENALTY = 0.25;
 /** Every workout has at least these first movements, whatever the weekly sets are. */
 const BASE_MOVEMENTS = 3;
 /** Heavy lifts at the start of a workout when the goal is strength. */
@@ -402,15 +404,18 @@ function giveSets(days: Day[], answers: PlanAnswers): void {
   const focus = focusMuscles(answers);
   const week = noSets();
   const perDay = new Map(days.map((day) => [day, noSets()]));
+  const minutes = new Map(days.map((day) => [day, 0]));
 
   const tryAdd = (day: Day, slot: Slot, sets: number): boolean => {
     const total = perDay.get(day)!;
     const isTooMuch = slot.exercise.muscles.some((muscle) => total[muscle] + sets > MAX_SETS_PER_WORKOUT);
     slot.sets += sets;
-    if (isTooMuch || estimateMinutes(arrange(day, answers)) > answers.minutes) {
+    const time = estimateMinutes(arrange(day, answers));
+    if (isTooMuch || time > answers.minutes) {
       slot.sets -= sets;
       return false;
     }
+    minutes.set(day, time);
     addSets(total, slot.exercise, sets);
     addSets(week, slot.exercise, sets);
     return true;
@@ -443,7 +448,8 @@ function giveSets(days: Day[], answers: PlanAnswers): void {
         if (full.has(slot) || slot.sets + added > MAX_SETS) continue;
         const setSeconds = workSeconds({ exerciseId: slot.exercise.id, sets: 1, range: rangeFor(slot, day.place, answers), restSeconds: 0 });
         const seconds = added * (setSeconds + (answers.pairs ? PAIRED_REST : restFor(slot, answers))) + (slot.sets === 0 ? CHANGE_SECONDS : 0);
-        const perSecond = (value(slot, added) * added) / seconds;
+        const evenness = 1 - FULL_DAY_PENALTY * (minutes.get(day)! / answers.minutes);
+        const perSecond = (evenness * value(slot, added) * added) / seconds;
         if (perSecond > 0 && (!best || perSecond > best.value)) best = { day, slot, added, value: perSecond };
       }
     }

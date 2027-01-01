@@ -8,6 +8,7 @@ import {
   changeKg,
   checkSet,
   countSetsDone,
+  daysToLog,
   finished,
   kgLabel,
   minutesOf,
@@ -16,6 +17,7 @@ import {
   startPlanned,
   swapLogged,
   toLogged,
+  toWorkout,
   withoutExercise,
 } from "./log.ts";
 
@@ -145,4 +147,24 @@ it("says what the weight is for", () => {
   expect(label("push-up")).toBeNull();
   expect(label("pull-up")).toBe("kg added");
   expect(label("pull-up", { ...GYM, equipment: ["pull-up-bar"] })).toBeNull();
+});
+
+describe("cardio", () => {
+  const now = new Date(2027, 0, 6, 18, 0);
+  const run = { activity: "running", zone: 2 as const, minutes: 30, intervals: null };
+
+  it("is logged when it's over", () => {
+    expect(toWorkout(run, 3, "2027-01-06", now)).toMatchObject({
+      ...{ name: "Running", date: "2027-01-06", plannedFor: 3, cardio: run, exercises: [] },
+      ...{ startedAt: new Date(2027, 0, 6, 17, 30).toISOString(), finishedAt: now.toISOString() },
+    });
+    expect(toWorkout(run, null, "2027-01-05", now)).toMatchObject({ date: "2027-01-05", finishedAt: new Date(2027, 0, 5, 18, 0).toISOString() });
+    expect(minutesOf(toWorkout(run, null, "2027-01-05", now))).toBe(30);
+  });
+
+  it("can be logged for yesterday, but planned cardio only in its week", () => {
+    expect(daysToLog(true, "2027-01-06")).toEqual(["2027-01-06", "2027-01-05"]);
+    expect(daysToLog(true, "2027-01-04")).toEqual(["2027-01-04"]);
+    expect(daysToLog(false, "2027-01-04")).toEqual(["2027-01-04", "2027-01-03"]);
+  });
 });

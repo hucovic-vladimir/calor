@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Place, PlannedExercise, WorkoutPlan } from "../types.ts";
-import { DEFAULT_ANSWERS, isSame, missingStep, startDraft, toAnswers, toPlan } from "./draft.ts";
+import { DEFAULT_ANSWERS, isSame, isSameStrength, missingStep, startDraft, toAnswers, toPlan } from "./draft.ts";
 import { hideExercise, isPossible, removeFromPlan, swapInPlan } from "./edit.ts";
 import { PRESETS } from "./equipment.ts";
 import { findExercise } from "./exercises.ts";
@@ -64,7 +64,8 @@ describe("answers", () => {
     const goalPlan = { kind: "maintain" } as never;
     expect(startDraft(null, goalPlan).goal).toBe("fit");
     expect(startDraft(null, null)).toMatchObject({ goal: null, experience: null, pairs: null });
-    expect(startDraft(PLAN, goalPlan)).toEqual(PLAN.answers);
+    expect(startDraft(PLAN, goalPlan)).toEqual({ ...PLAN.answers, age: "", maxHeartRate: "" });
+    expect(startDraft(PLAN, { kind: "maintain", age: 41 } as never).age).toBe("41");
   });
 
   it("are complete step by step", () => {
@@ -81,6 +82,26 @@ describe("answers", () => {
     expect(toAnswers({ ...filled, days, minutes: 60 }, [GYM])).toMatchObject({ pairs: false });
     // A place that was deleted.
     expect(toAnswers({ ...filled, days: [{ weekday: 2, placeId: "old" }] }, [GYM])!.days).toEqual([{ weekday: 2, placeId: "gym" }]);
+  });
+
+  it("can be only cardio, which needs no place", () => {
+    const cardio = [{ activity: "running", zone: 2 as const, minutes: 30, intervals: null, weekdays: [2] }];
+    const draft = { ...startDraft(null, null), goal: "fit" as const, experience: "some" as const, cardio, age: "40", maxHeartRate: "1900" };
+    expect(missingStep(draft, [])).toBe("plan");
+    // Without what can't be right.
+    expect(toAnswers(draft, [])).toMatchObject({ days: [], cardio, age: 40 });
+    expect(toAnswers(draft, [])).not.toHaveProperty("maxHeartRate");
+    expect(missingStep({ ...draft, cardio: [{ ...cardio[0]!, weekdays: [] }] }, [])).toBe("cardio");
+  });
+
+  it("with other cardio lead to the same strength training", () => {
+    const cardio = [{ activity: "running", zone: 2 as const, minutes: 30, intervals: null, weekdays: [2] }];
+    const changed = { ...PLAN.answers, cardio };
+    expect(isSameStrength(PLAN.answers, changed)).toBe(true);
+    expect(isSame(PLAN.answers, changed)).toBe(false);
+    // The age matters only for cardio.
+    expect(isSame(PLAN.answers, { ...PLAN.answers, age: 40 })).toBe(true);
+    expect(isSame(changed, { ...changed, age: 40 })).toBe(false);
   });
 
   it("are the same whatever the order of areas", () => {

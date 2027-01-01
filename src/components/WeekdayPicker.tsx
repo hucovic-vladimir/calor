@@ -9,9 +9,11 @@ type Props = {
   error?: string | null;
   /** More than this can't be chosen. */
   max?: number;
+  /** Days that are used for something else. */
+  taken?: number[];
 };
 
-export function WeekdayPicker({ label, weekdays, onChange, error, max = 7 }: Props) {
+export function WeekdayPicker({ label, weekdays, onChange, error, max = 7, taken = [] }: Props) {
   const errorId = useId();
   const toggle = (weekday: number) =>
     onChange(weekdays.includes(weekday) ? weekdays.filter((item) => item !== weekday) : [...weekdays, weekday].sort((a, b) => a - b));
@@ -26,7 +28,7 @@ export function WeekdayPicker({ label, weekdays, onChange, error, max = 7 }: Pro
               key={weekday}
               type="button"
               aria-pressed={pressed}
-              disabled={!pressed && weekdays.length >= max}
+              disabled={!pressed && (weekdays.length >= max || taken.includes(weekday))}
               onClick={() => toggle(weekday)}
             >
               {dayName(weekday)}

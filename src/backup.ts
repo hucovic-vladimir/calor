@@ -23,6 +23,7 @@ import type {
   WorkoutPlan,
   Zone,
 } from "./types.ts";
+import { AGE, MAX_HEART_RATE } from "./workouts/cardio.ts";
 import { GOAL_LABELS } from "./workouts/plan.ts";
 
 /** Increase when older versions of the app couldn't read the file any more. Keep reading the older formats. */
@@ -330,6 +331,20 @@ const readCardioKind = ({ activity, zone, minutes, intervals }: Record<string, u
   };
 };
 
+const isWholeOrMissing =
+  (min: number, max: number) =>
+  (value: unknown): value is number | undefined =>
+    value === undefined || isWholeIn(min, max)(value);
+
+function readHeart({ age, maxHeartRate }: Record<string, unknown>): Pick<WorkoutPlan["answers"], "age" | "maxHeartRate"> {
+  return {
+    ...(check(age, isWholeOrMissing(...AGE), "workout plan, age") !== undefined && { age: age as number }),
+    ...(check(maxHeartRate, isWholeOrMissing(...MAX_HEART_RATE), "workout plan, heart rate") !== undefined && {
+      maxHeartRate: maxHeartRate as number,
+    }),
+  };
+}
+
 const readPlannedExercise = (item: Record<string, unknown>, where: string): PlannedExercise => ({
   ...readTarget(item, where),
   sets: check(item.sets, isWholeIn(1, 50), `${where}, sets`),
@@ -383,6 +398,7 @@ function readWorkoutPlan(value: unknown): WorkoutPlan {
         ...readCardioKind(item, where),
         weekdays: [...check(item.weekdays, isWeekdays, `${where}, days`)],
       })),
+      ...readHeart(answers),
     },
     workouts: readItems(plan.workouts, "planned workout", readPlannedWorkout),
     hidden: [...check(plan.hidden, isTexts, "workout plan, hidden exercises")],

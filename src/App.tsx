@@ -11,6 +11,7 @@ import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offlin
 import { openTab, useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
 import { AddWorkout } from "./screens/AddWorkout.tsx";
+import { Cardio } from "./screens/Cardio.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
 import { Exercise } from "./screens/Exercise.tsx";
 import { AllExercises, findSwap, SwapExercise } from "./screens/Exercises.tsx";
@@ -221,6 +222,8 @@ export function App() {
         return workoutRecords && <PlannedWorkout weekday={Number(param("day"))} {...{ today }} records={workoutRecords} />;
       case "/add-workout":
         return workoutRecords && <AddWorkout records={workoutRecords} />;
+      case "/cardio":
+        return workoutRecords && <Cardio weekday={numberParam("day")} {...{ today }} records={workoutRecords} onUndoable={offerUndo} />;
       case "/workout": {
         const id = param("id") ?? "";
         return workoutRecords && <WorkoutLog key={id} {...{ id, today }} records={workoutRecords} onUndoable={offerUndo} />;

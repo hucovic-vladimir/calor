@@ -76,6 +76,7 @@ type Screen =
   | "/planned-workout"
   | "/add-workout"
   | "/workout"
+  | "/cardio"
   | "/exercise"
   | "/exercises";
 

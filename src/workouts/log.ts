@@ -1,9 +1,11 @@
-import { localDay } from "../dates.ts";
-import type { LoggedExercise, LoggedSet, Place, PlannedExercise, PlannedWorkout, Workout, WorkoutPlan } from "../types.ts";
+import { addDays, localDay } from "../dates.ts";
+import type { LoggedCardio, LoggedExercise, LoggedSet, Place, PlannedExercise, PlannedWorkout, Workout, WorkoutPlan } from "../types.ts";
+import { activityName } from "./cardio.ts";
 import type { Exercise } from "./exercise.ts";
 import { findExercise } from "./exercises.ts";
 import { setsOn } from "./plan.ts";
 import { historyOf, suggestSets, type Suggestion } from "./progress.ts";
+import { weekStart } from "./week.ts";
 import { weightsFor } from "./weights.ts";
 
 /** For what is left of a pair. */
@@ -66,6 +68,26 @@ export function startPlanned(planned: PlannedWorkout, plan: WorkoutPlan, place: 
 
 /** Without a plan. Exercises are added one by one. */
 export const startEmpty = (placeId: string | null, now: Date): Workout => emptyWorkout("Workout", placeId, now);
+
+/** Cardio is logged when it's over, today or the day before. */
+export function toWorkout(cardio: LoggedCardio, plannedFor: number | null, day: string, now: Date): Workout {
+  const end = new Date(now);
+  if (day !== localDay(now)) end.setDate(end.getDate() - 1);
+  return {
+    ...emptyWorkout(activityName(cardio.activity), null, now),
+    date: day,
+    plannedFor,
+    startedAt: new Date(end.getTime() - cardio.minutes * 60_000).toISOString(),
+    finishedAt: end.toISOString(),
+    cardio,
+  };
+}
+
+/** The days cardio can be logged for. Planned cardio counts for its week, so the days of another week aren't offered. */
+export function daysToLog(isPlanned: boolean, today: string): string[] {
+  const yesterday = addDays(today, -1);
+  return isPlanned && weekStart(yesterday) !== weekStart(today) ? [today] : [today, yesterday];
+}
 
 const changeExercise = (workout: Workout, index: number, change: (exercise: LoggedExercise) => LoggedExercise): Workout => ({
   ...workout,
@@ -193,8 +215,8 @@ export function finished(workout: Workout, now: Date): Workout {
   };
 }
 
-export const minutesOf = ({ startedAt, finishedAt }: Workout): number =>
-  finishedAt === null ? 0 : Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60_000));
+export const minutesOf = ({ startedAt, finishedAt, cardio }: Workout): number =>
+  cardio ? cardio.minutes : finishedAt === null ? 0 : Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60_000));
 
 /** What the weight column is for, or `null` if there's nothing to fill in. */
 export function kgLabel(exercise: Exercise | undefined, place: Place | undefined, sets: LoggedSet[]): string | null {

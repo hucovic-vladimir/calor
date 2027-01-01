@@ -198,6 +198,10 @@ export type PlanAnswers = {
   /** Alternate two exercises to save time. */
   pairs: boolean;
   cardio: CardioKind[];
+  /** For estimating the highest heart rate. Missing if not given. */
+  age?: number;
+  /** The user's own highest heart rate, if they know it. */
+  maxHeartRate?: number;
 };
 
 export type PlannedExercise = {

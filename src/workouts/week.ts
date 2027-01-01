@@ -1,6 +1,7 @@
 import { addDays, weekdayOf } from "../dates.ts";
 import { EVERY_DAY } from "../habits/habits.ts";
-import type { PlannedWorkout, Workout, WorkoutPlan } from "../types.ts";
+import type { CardioKind, PlannedWorkout, Workout, WorkoutPlan } from "../types.ts";
+import { withMoreMinutes } from "./cardio.ts";
 import { addSets, noSets, type MuscleSets } from "./plan.ts";
 import { findExercise } from "./exercises.ts";
 
@@ -10,20 +11,33 @@ export const weekStart = (day: string): string => addDays(day, 1 - weekdayOf(day
 /** "before" is a day before the plan had these training days. */
 export type DayState = "done" | "started" | "today" | "missed" | "later" | "before";
 
-export type WeekItem = { planned: PlannedWorkout; day: string; state: DayState; workout: Workout | undefined };
+/** Strength training or cardio. A day can have one of each. */
+type Planned = { weekday: number } & ({ planned: PlannedWorkout; cardio: null } | { planned: null; cardio: CardioKind });
 
-/** Workouts can be done on any day of the week they were planned for. */
-const workoutFor = (weekday: number, monday: string, workouts: Workout[]): Workout | undefined => {
-  const found = workouts.filter(({ plannedFor, date, cardio }) => plannedFor === weekday && !cardio && weekStart(date) === monday);
+export type WeekItem = Planned & { day: string; state: DayState; workout: Workout | undefined };
+
+/** Everything planned for a week, in order. Cardio comes after strength training, which it would tire (see `suggestDays`). */
+const plannedItems = ({ workouts, answers }: WorkoutPlan): Planned[] =>
+  EVERY_DAY.flatMap((weekday): Planned[] => [
+    ...workouts.filter((workout) => workout.weekday === weekday).map((planned) => ({ weekday, planned, cardio: null })),
+    ...answers.cardio.filter(({ weekdays }) => weekdays.includes(weekday)).map((cardio) => ({ weekday, planned: null, cardio })),
+  ]);
+
+/** Workouts can be done on any day of the week they were planned for. Any cardio counts, whatever was planned. */
+const workoutFor = (item: Planned, monday: string, workouts: Workout[]): Workout | undefined => {
+  const found = workouts.filter(
+    ({ plannedFor, date, cardio }) =>
+      plannedFor === item.weekday && (cardio === null) === (item.cardio === null) && weekStart(date) === monday,
+  );
   return found.find(({ finishedAt }) => finishedAt !== null) ?? found[0];
 };
 
 export function weekOf(plan: WorkoutPlan, workouts: Workout[], today: string): WeekItem[] {
   const monday = weekStart(today);
-  return plan.workouts.map((planned) => {
-    const day = addDays(monday, planned.weekday - 1);
-    const workout = workoutFor(planned.weekday, monday, workouts);
-    return { planned, day, workout, state: stateOf(day, workout, plan, today) };
+  return plannedItems(plan).map((item) => {
+    const day = addDays(monday, item.weekday - 1);
+    const workout = workoutFor(item, monday, workouts);
+    return { ...item, day, workout, state: stateOf(day, workout, plan, today) };
   });
 }
 
@@ -46,10 +60,7 @@ export function setsInWeek(workouts: Workout[], today: string): MuscleSets {
 }
 
 /** Days with anything planned, sorted. */
-export const trainingDays = ({ workouts, answers }: WorkoutPlan): number[] =>
-  EVERY_DAY.filter(
-    (weekday) => workouts.some((workout) => workout.weekday === weekday) || answers.cardio.some(({ weekdays }) => weekdays.includes(weekday)),
-  );
+export const trainingDays = (plan: WorkoutPlan): number[] => [...new Set(plannedItems(plan).map(({ weekday }) => weekday))];
 
 /** The day a workout was planned for, in the week it was done. `null` if it wasn't planned. */
 export const plannedDay = ({ plannedFor, date }: Workout): string | null =>
@@ -58,7 +69,23 @@ export const plannedDay = ({ plannedFor, date }: Workout): string | null =>
 /** Whether everything planned for a day is done, wherever in the week it was done. */
 export function isDayComplete(plan: WorkoutPlan, workouts: Workout[], day: string): boolean {
   const weekday = weekdayOf(day);
-  const monday = weekStart(day);
-  const planned = plan.workouts.filter((workout) => workout.weekday === weekday);
-  return planned.length > 0 && planned.every(() => workoutFor(weekday, monday, workouts)?.finishedAt);
+  const planned = plannedItems(plan).filter((item) => item.weekday === weekday);
+  return planned.length > 0 && planned.every((item) => workoutFor(item, weekStart(day), workouts)?.finishedAt);
+}
+
+/**
+ * The next step up for someone who wants to lose weight, and did all their cardio last week. Studies see clearly
+ * more effect from about 150 minutes a week (Jayedi 2024, 10.1001/jamanetworkopen.2024.52185). The speed is our own
+ * choice. Once the plan has more minutes than last week, there is nothing to suggest until they are done too.
+ */
+export function moreCardio(plan: WorkoutPlan, workouts: Workout[], today: string): CardioKind[] | null {
+  const { goal, cardio } = plan.answers;
+  if (goal !== "lose" || cardio.length === 0) return null;
+  const lastWeek = addDays(weekStart(today), -7);
+  const allDone = plannedItems(plan).every((item) => {
+    if (!item.cardio) return true;
+    const done = workoutFor(item, lastWeek, workouts)?.cardio;
+    return done && done.minutes >= item.cardio.minutes;
+  });
+  return allDone ? withMoreMinutes(cardio) : null;
 }

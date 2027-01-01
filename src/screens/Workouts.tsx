@@ -7,8 +7,9 @@ import { formatDay, relativeDay } from "../dates.ts";
 import { dayName } from "../habits/habits.ts";
 import { openScreen, path } from "../router.ts";
 import { dismissTrainingNote, useTrainingNoteDismissed, type WorkoutRecords } from "../storage/index.ts";
-import type { GoalPlan, Habit, Place, Workout, WorkoutPlan } from "../types.ts";
-import { describeState, describeWorkout } from "../workouts/describe.ts";
+import type { GoalPlan, Habit, Place, PlannedWorkout, Workout, WorkoutPlan } from "../types.ts";
+import { activityName } from "../workouts/cardio.ts";
+import { describeCardio, describeState, describeWorkout } from "../workouts/describe.ts";
 import { isPossible } from "../workouts/edit.ts";
 import { countSetsDone } from "../workouts/log.ts";
 import { countSets, estimateMinutes, setsOn } from "../workouts/plan.ts";
@@ -47,7 +48,7 @@ function Content({ today, records, habits, goalPlan }: Props & { records: Workou
           <Week {...{ today, places, plan, workouts }} />
           <TrainingNote goalPlan={goalPlan} plan={plan} />
           <div className="food-list">
-            <LinkRow label="Your plan" detail="Days, places, equipment and focus" to={path("/workout-plan", { step: "plan" })} />
+            <LinkRow label="Your plan" detail="Days, places, equipment, focus and cardio" to={path("/workout-plan", { step: "plan" })} />
             {habits && !habits.some(({ follows }) => follows === "workouts") && (
               <LinkRow
                 label="Add to Habits"
@@ -132,31 +133,34 @@ function Week({ today, places, plan, workouts }: WeekProps) {
         )}
         <ul className="food-list" aria-label="This week">
           {items.map((item) => (
-            <WeekRow key={item.planned.weekday} {...{ item, places, plan, today }} />
+            <WeekRow key={`${item.weekday} ${item.cardio ? "cardio" : "weights"}`} {...{ item, places, plan, today }} />
           ))}
         </ul>
         <p className="muted note">You can do them on other days too.</p>
       </section>
-      <details className="habit-card">
-        <summary>Sets this week</summary>
-        <MuscleList label="Sets this week" sets={setsInWeek(workouts, today)} goals={planned} />
-      </details>
+      {plan.workouts.length > 0 && (
+        <details className="habit-card">
+          <summary>Sets this week</summary>
+          <MuscleList label="Sets this week" sets={setsInWeek(workouts, today)} goals={planned} />
+        </details>
+      )}
     </>
   );
 }
 
 function WeekRow({ item, places, plan, today }: { item: WeekItem; places: Place[]; plan: WorkoutPlan; today: string }) {
-  const { planned, state, workout } = item;
-  const place = places.length > 1 && places.find(({ id }) => id === planned.placeId)?.name;
-  const minutes = estimateMinutes(planned.exercises.map((exercise) => ({ ...exercise, sets: setsOn(exercise, plan, today) })));
-  const to = workout ? path("/workout", { id: workout.id }) : path("/planned-workout", { day: String(planned.weekday) });
+  const { weekday, state, workout } = item;
+  const { name, detail } = item.cardio
+    ? { name: activityName(item.cardio.activity), detail: describeCardio(item.cardio) }
+    : { name: item.planned.name, detail: describePlanned(item.planned, { places, plan, today }) };
+  const to = workout ? path("/workout", { id: workout.id }) : path(item.cardio ? "/cardio" : "/planned-workout", { day: String(weekday) });
   return (
     <li>
       <button type="button" className="food-row" onClick={() => openScreen(to)}>
-        <span className="week-day">{dayName(planned.weekday)}</span>
+        <span className="week-day">{dayName(weekday)}</span>
         <span className="food-text">
-          <span className="food-name">{planned.name}</span>
-          <span className="muted">{[...(place ? [place] : []), `about ${minutes} min`].join(" · ")}</span>
+          <span className="food-name">{name}</span>
+          <span className="muted">{detail}</span>
         </span>
         <span className={state === "today" ? "row-end today" : "row-end"}>
           {describeState(item)}
@@ -165,6 +169,12 @@ function WeekRow({ item, places, plan, today }: { item: WeekItem; places: Place[
       </button>
     </li>
   );
+}
+
+function describePlanned({ placeId, exercises }: PlannedWorkout, { places, plan, today }: Omit<WeekProps, "workouts">): string {
+  const place = places.length > 1 && places.find(({ id }) => id === placeId)?.name;
+  const minutes = estimateMinutes(exercises.map((exercise) => ({ ...exercise, sets: setsOn(exercise, plan, today) })));
+  return [...(place ? [place] : []), `about ${minutes} min`].join(" · ");
 }
 
 /** Food goals made without strength training have less protein than it needs. */

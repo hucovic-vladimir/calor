@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Workout, WorkoutPlan } from "../types.ts";
-import { isDayComplete, setsInWeek, weekOf, weekStart } from "./week.ts";
+import { isDayComplete, moreCardio, setsInWeek, trainingDays, weekOf, weekStart } from "./week.ts";
 
 const TODAY = "2027-01-06"; // A Wednesday.
 
@@ -77,4 +77,45 @@ it("knows when a day is complete, also if it was done later in the week", () => 
   expect(isDayComplete(PLAN, [workout("2027-01-04", 1, { finishedAt: null })], "2027-01-04")).toBe(false);
   // Nothing is planned for a Tuesday.
   expect(isDayComplete(PLAN, [], "2027-01-05")).toBe(false);
+});
+
+describe("cardio", () => {
+  const kind = { activity: "running", zone: 2 as const, minutes: 30, intervals: null, weekdays: [1, 2] };
+  const withCardio: WorkoutPlan = { ...PLAN, answers: { ...PLAN.answers, goal: "lose", cardio: [kind] } };
+  const run = (date: string, plannedFor: number | null, minutes = 30) =>
+    workout(date, plannedFor, { id: `run ${date}`, cardio: { activity: "cycling", zone: 3, minutes, intervals: null } });
+
+  it("is part of the week, after the weights of that day", () => {
+    const items = weekOf(withCardio, [run("2027-01-05", 1)], TODAY);
+    expect(items.map(({ weekday, cardio, state }) => [weekday, cardio !== null, state])).toEqual([
+      [1, false, "missed"],
+      [1, true, "done"],
+      [2, true, "missed"],
+      [3, false, "today"],
+      [5, false, "later"],
+    ]);
+    expect(trainingDays(withCardio)).toEqual([1, 2, 3, 5]);
+  });
+
+  it("has to be done too for the day to be complete", () => {
+    const weights = workout("2027-01-04", 1);
+    expect(isDayComplete(withCardio, [weights], "2027-01-04")).toBe(false);
+    expect(isDayComplete(withCardio, [run("2027-01-04", 1)], "2027-01-04")).toBe(false);
+    expect(isDayComplete(withCardio, [weights, run("2027-01-04", 1)], "2027-01-04")).toBe(true);
+    expect(isDayComplete(withCardio, [run("2027-01-05", 2)], "2027-01-05")).toBe(true);
+  });
+
+  it("gets longer after a complete week, for losing weight", () => {
+    const lastWeek = [run("2026-12-28", 1), run("2026-12-30", 2)];
+    expect(moreCardio(withCardio, lastWeek, TODAY)).toEqual([{ ...kind, minutes: 35 }]);
+    expect(moreCardio(withCardio, lastWeek.slice(1), TODAY)).toBeNull();
+    expect(moreCardio(withCardio, [run("2026-12-28", 1), run("2026-12-30", 2, 20)], TODAY)).toBeNull();
+    const plan = (change: object) => ({ ...withCardio, answers: { ...withCardio.answers, ...change } });
+    expect(moreCardio(plan({ goal: "gain" }), lastWeek, TODAY)).toBeNull();
+    // Just raised.
+    expect(moreCardio(plan({ cardio: [{ ...kind, minutes: 35 }] }), lastWeek, TODAY)).toBeNull();
+    // 150 minutes are enough.
+    const long = [run("2026-12-28", 1, 75), run("2026-12-30", 2, 75)];
+    expect(moreCardio(plan({ cardio: [{ ...kind, minutes: 75 }] }), long, TODAY)).toBeNull();
+  });
 });

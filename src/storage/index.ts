@@ -467,6 +467,14 @@ export async function saveFinishedWorkout(workout: Workout): Promise<HabitChange
   });
 }
 
+/** Undoes `saveFinishedWorkout`. A habit that was checked off before stays checked. */
+export async function undoFinishedWorkout({ id }: Workout, { added }: HabitChanges): Promise<void> {
+  await db.transaction("rw", WORKOUT_TABLES, async () => {
+    await db.workouts.delete(id);
+    for (const check of added) await uncheckHabit(check);
+  });
+}
+
 /** Deletes a workout, and unchecks its day if it isn't complete any more. */
 export async function deleteWorkout(workout: Workout): Promise<HabitChanges> {
   return db.transaction("rw", WORKOUT_TABLES, async () => {

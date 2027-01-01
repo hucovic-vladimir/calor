@@ -62,6 +62,8 @@ const workoutPlan: WorkoutPlan = {
       { activity: "running", zone: 2, minutes: 30, intervals: null, weekdays: [2, 6] },
       { activity: "running", zone: 4, minutes: 38, intervals: { count: 4, workMinutes: 4, restMinutes: 3 }, weekdays: [4] },
     ],
+    age: 34,
+    maxHeartRate: 188,
   },
   workouts: [
     {
@@ -241,6 +243,7 @@ describe("export and import", () => {
       ["workout plan, goal", (file) => (file.workoutPlan.answers.goal = "bulk")],
       ["workout plan, day 2 is repeated", (file) => file.workoutPlan.answers.days.push(file.workoutPlan.answers.days[0])],
       ["workout plan, cardio 1, zone", (file) => (file.workoutPlan.answers.cardio[0].zone = 6)],
+      ["workout plan, age", (file) => (file.workoutPlan.answers.age = 3)],
       ["workout plan, cardio 2, intervals", (file) => (file.workoutPlan.answers.cardio[1].intervals.count = 0)],
       ["planned workout 1, exercise 2, repetitions", (file) => (file.workoutPlan.workouts[0].exercises[1].range = [12, 6])],
       ["workout 1, exercise 1, set 2, done", (file) => delete file.workouts[0].exercises[0].sets[1].done],

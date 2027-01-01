@@ -26,6 +26,13 @@ export function AddWorkout({ records }: { records: WorkoutRecords }) {
     <>
       <ScreenHeader title="Add workout" back="/workouts" />
       <main className="form plan-form">
+        <section className="card" aria-labelledby="cardio-heading">
+          <h2 id="cardio-heading">Cardio</h2>
+          <p className="muted">Log a run, a bike ride or something else that you've done.</p>
+          <button type="button" className="secondary" onClick={() => replaceScreen(path("/cardio"))}>
+            Log cardio
+          </button>
+        </section>
         <section className="card" aria-labelledby="own-heading">
           <h2 id="own-heading">Strength training of your own</h2>
           {active ? (

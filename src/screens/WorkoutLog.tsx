@@ -29,6 +29,7 @@ import {
 import { addedExercise } from "../workouts/plan.ts";
 import { describeSets } from "../workouts/progress.ts";
 import { prepareSound, signalEnd, useNow, useWakeLock } from "../workouts/session.ts";
+import { PastCardio } from "./Cardio.tsx";
 
 /** Reopening the app long after a rest doesn't make a sound. */
 const LATE_SIGNAL_MS = 2000;
@@ -59,6 +60,8 @@ export function WorkoutLog({ id, today, records, onUndoable }: Props) {
     onUndoable(`Deleted ${workout.name}`, () => restoreWorkout(workout, changes));
     goBack("/workouts");
   };
+  const { cardio } = workout;
+  if (cardio) return <PastCardio workout={{ ...workout, cardio }} {...{ today, records }} onDelete={remove} />;
   const props = { workout, today, records, onDelete: remove };
   if (workout.finishedAt !== null) return <PastWorkout {...props} />;
   return (

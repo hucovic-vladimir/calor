@@ -31,7 +31,7 @@ The data scripts need DuckDB and Poppler (`brew install duckdb poppler`) and run
 - `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`).
 - `src/goals/`: the goal calculator. `energy.ts` has the published formulas, `plan.ts` the rules and limits, each with its source.
 - `src/habits/`: habits and their reminders. `habits.ts` has the rules (which days, and what counts as done, late or missed), `reminders.ts` the times and texts, and `push.ts` is the only code that talks to the reminder server.
-- `src/workouts/`: workout plans and logging. `equipment.ts` and `exercises/` have the lists, `plan.ts` makes a plan, `progress.ts` suggests the next weight, `week.ts` says what is done or missed, and `log.ts` has the changes to a workout that is going on.
+- `src/workouts/`: workout plans and logging. `equipment.ts` and `exercises/` have the lists, `plan.ts` makes a plan, `cardio.ts` has the zones and suggestions for cardio, `progress.ts` suggests the next weight, `week.ts` says what is done or missed, and `log.ts` has the changes to a workout that is going on.
 - `server/`: the reminder server, with its own dependencies.
 - `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
@@ -139,6 +139,8 @@ A push to `main` that changes `server/` runs its tests and deploys it. The app c
 3. The next set goes to the muscle furthest from its weekly target, until the targets or the minutes are reached.
 
 The findings behind it, such as 10 weekly sets per muscle and half a set for muscles that only help, come from the studies named next to each number. The app lists them under "How this plan is made". No study gives an exact plan for one person, so the targets per goal, the ranking of exercises and the time estimates are our own choice, and the code says so.
+
+Cardio is optional and has its own rules in `src/workouts/cardio.ts`: zones as shares of the highest heart rate (estimated from the age, or the user's own), intervals for the hard zones, and days without weights first. A change of cardio never changes the strength workouts. For "lose weight", `moreCardio` in `week.ts` offers 5 more minutes after each complete week, up to 150 a week.
 
 - **Checks:** `plan.test.ts` tries a sample of all combinations of answers. `PLAN_TEST_STEP=1 npx vitest run src/workouts/plan.test.ts` tries all 43,200, which takes about 3 minutes.
 - **Exercises:** the steps are written for this app. Never change or reuse an exercise id, because plans and past workouts refer to it.

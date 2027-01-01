@@ -21,12 +21,18 @@ async function setUp(page: Page, preset = "Home weights") {
   await click(page, "Save place");
   await expect(page.getByRole("heading", { name: "Focus" })).toBeVisible();
   await click(page, "Next");
+  await expect(page.getByRole("radio", { name: "No cardio" })).toBeChecked();
+  await click(page, "Next");
   await click(page, "Use this plan");
   await expect(week(page)).toHaveCount(3);
 }
 
 /** The first exercise of each workout at home, so that tests don't depend on the whole plan. */
-const names = (page: Page) => page.getByRole("list", { name: "Exercises" }).locator(".food-name").allTextContents();
+async function names(page: Page): Promise<string[]> {
+  const found = page.getByRole("list", { name: "Exercises" }).locator(".food-name");
+  await expect(found.first()).toBeVisible();
+  return found.allTextContents();
+}
 
 async function doSet(page: Page, exercise: string, set: number, kg: string | null, count: string) {
   const sets = card(page, exercise);
@@ -64,6 +70,7 @@ test("the plan follows the answers, and asks for what's missing", async ({ page 
   await click(page, "Save place");
   for (const area of ["Arms", "Glutes", "Calves"]) await page.getByLabel(area).check();
   await expect(page.getByLabel("Chest")).toBeDisabled();
+  await click(page, "Next");
   await click(page, "Next");
 
   const answers = page.getByRole("list", { name: "Your answers" });
@@ -421,4 +428,137 @@ test("data from before workouts is still there after the update", async ({ page 
   await expect(page.getByRole("checkbox", { name: "Číst" })).toBeChecked();
   await tab(page, "Workouts");
   await setUp(page);
+});
+
+test("cardio is part of the plan, and changing it keeps swapped exercises", async ({ page }) => {
+  await setUp(page);
+  await week(page).first().click();
+  const [first] = (await names(page)) as [string];
+  await page.getByRole("list", { name: "Exercises" }).getByRole("button", { name: first }).click();
+  await click(page, "Swap for another one");
+  await page.getByRole("list", { name: "Closest" }).getByRole("button").first().click();
+  const swapped = (await names(page))[0]!;
+  expect(swapped).not.toBe(first);
+  await page.goBack();
+
+  await click(page, "Your plan");
+  await page.getByRole("list", { name: "Your answers" }).getByRole("button", { name: /^Cardio/ }).click();
+  await page.getByRole("radio", { name: /^Suggested for your goal/ }).check();
+  const kind = page.getByRole("region", { name: "Cardio", exact: true });
+  await expect(kind.getByLabel("Activity")).toContainText("Brisk walking");
+  await expect(page.getByTestId("cardio-total")).toContainText("40 min a week.");
+  await page.getByLabel("Age").fill("7");
+  await click(page, "Done");
+  await expect(page.getByRole("alert")).toHaveText("Enter 18 to 100, or leave it empty.");
+  await page.getByLabel("Age").fill("40");
+  await expect(kind).toContainText("You can talk in full sentences. About 108–126 beats a minute.");
+
+  // A hard zone is done in intervals.
+  await kind.getByLabel("How hard").selectOption({ label: "Zone 5, very hard" });
+  await expect(page.getByRole("radio", { name: "Your own choice" })).toBeChecked();
+  await expect(kind.getByLabel("Intervals")).toHaveValue("2");
+  await kind.getByLabel("Activity").selectOption({ label: "Running" });
+  while ((await kind.getByRole("button", { pressed: true }).count()) > 0) await kind.getByRole("button", { pressed: true }).first().click();
+  await click(page, "Done");
+  await expect(page.getByRole("alert")).toHaveText("Choose at least one day.");
+  await kind.getByRole("button", { name: "Mon" }).click();
+  await expect(page.getByText("On Mon, do it after the weights.")).toBeVisible();
+
+  // Another kind can't be on the same day.
+  await click(page, "Add another kind");
+  const second = page.getByRole("region", { name: "Cardio 2" });
+  await expect(second.getByRole("button", { name: "Mon" })).toBeDisabled();
+  await second.getByRole("button", { name: "Remove" }).click();
+  await click(page, "Done");
+
+  await expect(page.getByText("This changes only your cardio.")).toBeVisible();
+  await click(page, "Use this plan");
+  await expect(week(page)).toHaveText([/^MonFull body A/, /^MonRunning40 min, 4 × 4 min in zone 5Today/, /^Wed/, /^Fri/]);
+  await week(page).first().click();
+  expect((await names(page))[0]).toBe(swapped);
+});
+
+test("cardio is logged, corrected, and needed for checking off the habit", async ({ page }) => {
+  await click(page, "Set up a plan");
+  await page.getByText("Lose weight").click();
+  await click(page, "Next");
+  await page.getByText("New, or after a long break").click();
+  await click(page, "Next");
+  await click(page, "Only cardio, no weights");
+  await expect(page.getByRole("radio", { name: /^Suggested for your goal/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "No cardio" })).toBeHidden();
+  const kind = page.getByRole("region", { name: "Cardio", exact: true });
+  for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+    const button = kind.getByRole("button", { name: day });
+    const isPressed = (await button.getAttribute("aria-pressed")) === "true";
+    if (isPressed !== ["Mon", "Thu"].includes(day)) await button.click();
+  }
+  await click(page, "Next");
+  await expect(page.getByRole("list", { name: "Your answers" })).toContainText("No strength training");
+  await expect(page.getByRole("list", { name: "Your answers" })).not.toContainText("Places");
+  await click(page, "Use this plan");
+  await expect(week(page)).toHaveText([/^MonBrisk walking30 min, zone 2Today/, /^ThuBrisk walking/]);
+  await click(page, "Add to Habits");
+  await click(page, "Save");
+
+  await week(page).first().click();
+  await expect(page.getByRole("heading", { name: "Zone 2, easy" })).toBeVisible();
+  // Last week's Sunday is another week.
+  await expect(page.getByLabel("Day")).toBeHidden();
+  await page.getByLabel("Minutes").fill("");
+  await click(page, "Mark as done");
+  await expect(page.getByRole("alert")).toHaveText("Enter whole minutes.");
+  await page.getByLabel("Minutes").fill("32");
+  await page.getByText("Did something else?").click();
+  await page.getByLabel("Activity").selectOption({ label: "Cycling" });
+  await click(page, "Mark as done");
+  await expect(page.getByTestId("week-done")).toHaveText("1 of 2 done");
+  await expect(page.getByRole("list", { name: "Past workouts" })).toContainText("Cycling32 min, zone 2");
+
+  const habit = page.getByRole("list", { name: "Habits" }).getByRole("checkbox", { name: "Workout" });
+  await tab(page, "Habits");
+  await expect(habit).toBeChecked();
+  await click(page, "Undo");
+  await expect(habit).not.toBeChecked();
+  await tab(page, "Workouts");
+  await expect(page.getByTestId("week-done")).toHaveText("0 of 2 done");
+  await week(page).first().click();
+  await click(page, "Mark as done");
+  await page.getByRole("list", { name: "Past workouts" }).getByRole("button").first().click();
+  await expect(page.getByTestId("workout-summary")).toHaveText("30 min, zone 2");
+  await click(page, "Edit");
+  await page.getByLabel("How hard").selectOption({ label: "Zone 3, moderate" });
+  await click(page, "Save");
+  await expect(page.getByTestId("workout-summary")).toHaveText("30 min, zone 3");
+  await page.goBack();
+
+  await setTime(page, "2027-01-07", "17:00"); // Thursday.
+  await page.reload();
+  await week(page).nth(1).click();
+  await expect(page.getByLabel("Day")).toBeVisible();
+  await click(page, "Mark as done");
+  await expect(page.getByTestId("week-done")).toHaveText("2 of 2 done");
+
+  // After a complete week, a bit more.
+  await setTime(page, "2027-01-11", "17:00");
+  await page.reload();
+  await week(page).first().click();
+  await expect(page.getByRole("complementary", { name: "A bit more" })).toContainText("That makes 70 minutes a week.");
+  await click(page, "Add 5 minutes");
+  await expect(page.getByLabel("Minutes")).toHaveValue("35");
+  await expect(page.getByRole("complementary", { name: "A bit more" })).toBeHidden();
+});
+
+test("cardio without a plan", async ({ page }) => {
+  await click(page, "Add workout");
+  await click(page, "Log cardio");
+  await page.getByLabel("Activity").selectOption({ label: "Swimming" });
+  await page.getByLabel("Minutes").fill("45");
+  await page.getByLabel("Day").selectOption({ label: "Yesterday" });
+  await click(page, "Save");
+  await expect(page.getByRole("list", { name: "Past workouts" })).toContainText("Swimming45 min, zone 2Yesterday");
+  await page.reload();
+  await page.getByRole("list", { name: "Past workouts" }).getByRole("button").click();
+  await click(page, "Delete workout");
+  await expect(page.getByRole("list", { name: "Past workouts" })).toBeHidden();
 });

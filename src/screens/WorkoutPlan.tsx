@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { CardioStep } from "../components/CardioStep.tsx";
 import { CheckGroup } from "../components/CheckGroup.tsx";
 import { Choice } from "../components/Choice.tsx";
 import { SelectField } from "../components/Field.tsx";
@@ -11,9 +12,24 @@ import { dayName } from "../habits/habits.ts";
 import { closeToTab, goBack, openScreen, path, replaceScreen } from "../router.ts";
 import { deletePlace, saveWorkoutPlan, type WorkoutRecords } from "../storage/index.ts";
 import type { GoalPlan, Place, PlanAnswers, WorkoutPlan as Plan } from "../types.ts";
-import { describeGaps, describeTarget, listDays, pairClass } from "../workouts/describe.ts";
+import { activityName, suggestCardio } from "../workouts/cardio.ts";
+import { describeCardio, describeGaps, describeTarget, listDays, pairClass } from "../workouts/describe.ts";
 import { isPossible } from "../workouts/edit.ts";
-import { isSame, MINUTES, missingStep, startDraft, STEPS, toAnswers, toPlan, usesPairs, type Draft, type Step } from "../workouts/draft.ts";
+import {
+  isSame,
+  isSameStrength,
+  MINUTES,
+  missingStep,
+  readAge,
+  readMaxHeartRate,
+  startDraft,
+  STEPS,
+  toAnswers,
+  toPlan,
+  usesPairs,
+  type Draft,
+  type Step,
+} from "../workouts/draft.ts";
 import { JOINTS, type Joint } from "../workouts/exercise.ts";
 import { findExercise } from "../workouts/exercises.ts";
 import {
@@ -50,6 +66,7 @@ const TITLES: Record<Step, string> = {
   days: "Days and time",
   places: "Where you train",
   focus: "Focus",
+  cardio: "Cardio",
   plan: "Your plan",
 };
 
@@ -90,9 +107,20 @@ export function WorkoutPlan({ today, step: wanted, placeId, isEdit, records, goa
   function next() {
     if (step === "goal" && !draft.goal) return setError("Choose a goal.");
     if (step === "experience" && !draft.experience) return setError("Choose one.");
-    if (step === "days" && draft.days.length === 0) return setError("Choose at least one day.");
+    if (step === "days" && draft.days.length === 0 && draft.cardio.length === 0) return setError("Choose at least one day.");
+    const isCardioWrong = draft.cardio.some(({ weekdays }) => weekdays.length === 0) || readAge(draft) === null || readMaxHeartRate(draft) === null;
+    if (step === "cardio" && draft.cardio.length > 0 && isCardioWrong) return setError("cardio");
     if (isEdit) return goBack(path("/workout-plan", { step: "plan" }));
-    openScreen(path("/workout-plan", { step: STEPS[STEPS.indexOf(step) + 1]! }));
+    // Without strength training, there is nothing to ask about places and areas.
+    const following = step === "days" && draft.days.length === 0 ? "cardio" : STEPS[STEPS.indexOf(step) + 1]!;
+    openScreen(path("/workout-plan", { step: following }));
+  }
+
+  function onlyCardio() {
+    const { goal, experience, easyOn, cardio } = draft;
+    const suggested = suggestCardio({ goal: goal!, experience: experience!, easyOn, strengthDays: [], places });
+    change({ days: [], cardio: cardio.length > 0 ? cardio : suggested });
+    openScreen(path("/workout-plan", { step: "cardio" }));
   }
 
   if (step === "places" && (placeId !== null || places.length === 0)) {
@@ -149,9 +177,10 @@ export function WorkoutPlan({ today, step: wanted, placeId, isEdit, records, goa
         onChange={(experience) => change({ experience })}
       />
     ),
-    days: () => <DaysStep {...{ draft, change, error }} />,
+    days: () => <DaysStep {...{ draft, change, error }} {...(!isEdit && { onOnlyCardio: onlyCardio })} />,
     places: () => <PlacesStep {...{ draft, change, places }} />,
     focus: () => <FocusStep {...{ draft, change }} />,
+    cardio: () => <CardioStep {...{ draft, places, change }} showErrors={error !== null} />,
     plan: () => <PlanStep {...{ today, draft, places, saved, onUndoable }} />,
   };
 
@@ -178,7 +207,7 @@ const stepText = (step: Step): string => `Step ${STEPS.indexOf(step) + 1} of ${S
 
 type StepProps = { draft: Draft; change: (next: Partial<Draft>) => void };
 
-function DaysStep({ draft, change, error }: StepProps & { error: string | null }) {
+function DaysStep({ draft, change, error, onOnlyCardio }: StepProps & { error: string | null; onOnlyCardio?: () => void }) {
   const { days, minutes } = draft;
   const keepPlace = (weekday: number) => days.find((day) => day.weekday === weekday) ?? { weekday, placeId: null };
   return (
@@ -192,6 +221,11 @@ function DaysStep({ draft, change, error }: StepProps & { error: string | null }
           onChange={(weekdays) => change({ days: weekdays.map(keepPlace) })}
         />
         <p className="muted note">2 or 3 days are enough for good results. Up to {MAX_DAYS}, so that there's a day off.</p>
+        {onOnlyCardio && days.length === 0 && (
+          <button type="button" className="secondary note" onClick={onOnlyCardio}>
+            Only cardio, no weights
+          </button>
+        )}
       </div>
       <Choice
         label="Time for one workout"
@@ -298,11 +332,13 @@ type PlanStepProps = { today: string; draft: Draft; places: Place[]; saved: Plan
 function PlanStep({ today, draft, places, saved, onUndoable }: PlanStepProps) {
   const [failed, setFailed] = useState(false);
   const answers = useMemo(() => toAnswers(draft, places)!, [draft, places]);
-  const isCurrent = saved !== null && isSame(answers, saved.answers) && isPossible(saved, places);
+  // A change of cardio alone keeps the workouts, with any exercises that were swapped.
+  const keepsWorkouts = saved !== null && isSameStrength(answers, saved.answers) && isPossible(saved, places);
+  const isCurrent = keepsWorkouts && isSame(answers, saved.answers);
   const hidden = saved?.hidden;
   const workouts = useMemo(
-    () => (isCurrent ? saved!.workouts : planWorkouts(answers, places, hidden)),
-    [isCurrent, saved, answers, places, hidden],
+    () => (keepsWorkouts ? saved!.workouts : planWorkouts(answers, places, hidden)),
+    [keepsWorkouts, saved, answers, places, hidden],
   );
   const sets = countSets(workouts.flatMap(({ exercises }) => exercises));
   const gaps = describeGaps(findGaps(workouts, answers, places, hidden));
@@ -321,7 +357,9 @@ function PlanStep({ today, draft, places, saved, onUndoable }: PlanStepProps) {
     <>
       {saved && !isCurrent && (
         <p className="card" role="status">
-          This is a new plan. It replaces the one you have, with any exercises you swapped. Past workouts stay as they are.
+          {keepsWorkouts
+            ? "This changes only your cardio. The other workouts stay as they are."
+            : "This is a new plan. It replaces the one you have, with any exercises you swapped. Past workouts stay as they are."}
         </p>
       )}
       <ul className="food-list" aria-label="Your answers">
@@ -362,14 +400,33 @@ function PlanStep({ today, draft, places, saved, onUndoable }: PlanStepProps) {
         </section>
       ))}
 
-      <section className="habit-card" aria-labelledby="sets-heading">
-        <h2 id="sets-heading">Sets a week</h2>
-        <p className="muted">Out of what suits your goal. A set counts as half for muscles that only help.</p>
-        <MuscleList label="Sets a week" sets={sets} goals={weeklyTargets(answers)} />
-        {gaps.map((gap) => (
-          <p key={gap}>{gap}</p>
-        ))}
-      </section>
+      {answers.cardio.length > 0 && (
+        <section className="habit-card" aria-labelledby="cardio-heading">
+          <h2 id="cardio-heading">Cardio</h2>
+          <ul className="target-list">
+            {answers.cardio.map((kind, index) => (
+              <li key={index}>
+                <span>
+                  {activityName(kind.activity)}
+                  <span className="of-goal">{describeCardio(kind)}</span>
+                </span>
+                <span className="muted">{listDays(kind.weekdays)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {workouts.length > 0 && (
+        <section className="habit-card" aria-labelledby="sets-heading">
+          <h2 id="sets-heading">Sets a week</h2>
+          <p className="muted">Out of what suits your goal. A set counts as half for muscles that only help.</p>
+          <MuscleList label="Sets a week" sets={sets} goals={weeklyTargets(answers)} />
+          {gaps.map((gap) => (
+            <p key={gap}>{gap}</p>
+          ))}
+        </section>
+      )}
 
       <WorkoutSources />
 
@@ -400,15 +457,22 @@ function PlanStep({ today, draft, places, saved, onUndoable }: PlanStepProps) {
 }
 
 function answerRows(answers: PlanAnswers, places: Place[]): [Step, string, string][] {
-  const { goal, experience, days, minutes, pairs, focus, easyOn } = answers;
+  const { goal, experience, days, minutes, pairs, focus, easyOn, cardio } = answers;
   const used = places.filter(({ id }) => days.some(({ placeId }) => placeId === id)).map(({ name }) => name);
   const areas = focus.map((area) => FOCUS_AREAS[area as FocusArea]?.label ?? area);
   const joints = easyOn.map((joint) => JOINTS[joint as Joint]?.toLowerCase() ?? joint);
-  return [
+  const hasStrength = days.length > 0;
+  const rows: [Step, string, string][] = [
     ["goal", "Goal", GOAL_LABELS[goal]],
     ["experience", "Experience", EXPERIENCE.find(({ value }) => value === experience)!.label],
-    ["days", "Days and time", `${listDays(days.map(({ weekday }) => weekday))}, ${minutes} minutes${pairs ? ", in pairs" : ""}`],
+    [
+      "days",
+      "Days and time",
+      hasStrength ? `${listDays(days.map(({ weekday }) => weekday))}, ${minutes} minutes${pairs ? ", in pairs" : ""}` : "No strength training",
+    ],
     ["places", "Places and equipment", used.join(", ")],
     ["focus", "Focus", [areas.join(", ") || "None", ...(joints.length > 0 ? [`easy on ${joints.join(", ")}`] : [])].join(", ")],
+    ["cardio", "Cardio", cardio.map(({ activity, weekdays, minutes }) => `${activityName(activity)} ${weekdays.length} × ${minutes} min`).join(", ") || "None"],
   ];
+  return rows.filter(([step]) => hasStrength || (step !== "places" && step !== "focus"));
 }

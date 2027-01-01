@@ -1,5 +1,6 @@
 import { dayName } from "../habits/habits.ts";
-import type { PlannedExercise, Workout } from "../types.ts";
+import type { LoggedCardio, PlannedExercise, Workout } from "../types.ts";
+import { ZONES } from "./cardio.ts";
 import { MUSCLES, type Exercise, type Muscle } from "./exercise.ts";
 import { findExercise } from "./exercises.ts";
 import { countSetsDone, minutesOf } from "./log.ts";
@@ -55,8 +56,17 @@ export function describeState({ state, workout }: WeekItem): string {
   }
 }
 
+/** For example "30 min, zone 2", or "40 min, 4 × 4 min in zone 5". */
+export function describeCardio({ zone, minutes, intervals }: LoggedCardio): string {
+  return intervals ? `${minutes} min, ${intervals.count} × ${intervals.workMinutes} min in zone ${zone}` : `${minutes} min, zone ${zone}`;
+}
+
+/** For example "Zone 2, easy". */
+export const describeZone = (zone: LoggedCardio["zone"]): string => `Zone ${zone}, ${ZONES[zone].label.toLowerCase()}`;
+
 /** For example "18 sets, 54 min". */
 export function describeWorkout(workout: Workout): string {
+  if (workout.cardio) return describeCardio(workout.cardio);
   const { done } = countSetsDone(workout);
   return `${done} ${done === 1 ? "set" : "sets"}, ${minutesOf(workout)} min`;
 }
