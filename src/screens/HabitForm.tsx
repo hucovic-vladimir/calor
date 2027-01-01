@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Field, SelectField } from "../components/Field.tsx";
 import { ScreenHeader } from "../components/ScreenHeader.tsx";
+import { WeekdayPicker } from "../components/WeekdayPicker.tsx";
 import { localDay } from "../dates.ts";
-import { changeSchedule, currentSchedule, dayName, DEFAULT_REMINDERS, describeDays, EVERY_DAY } from "../habits/habits.ts";
+import { changeSchedule, currentSchedule, DEFAULT_REMINDERS, describeDays, EVERY_DAY } from "../habits/habits.ts";
 import { describeMinutes, describeReminders } from "../habits/reminders.ts";
 import { closeToTab, goBack, path } from "../router.ts";
 import { addHabit, deleteHabit, updateHabit } from "../storage/index.ts";
@@ -23,16 +24,19 @@ const REPEAT_COUNTS = [1, 3, 5];
 type Props = {
   /** `undefined` for a new one. */
   habit: Habit | undefined;
+  /** For a new habit that follows the workout plan: its training days. */
+  trainingDays?: number[] | undefined;
   onDeleted?: (checks: HabitCheck[]) => void;
 };
 
 /** Adds or edits a habit. */
-export function HabitForm({ habit, onDeleted }: Props) {
+export function HabitForm({ habit, trainingDays, onDeleted }: Props) {
   const rules = habit && currentSchedule(habit);
   const [tab, setTab] = useState<Tab>("habit");
-  const [name, setName] = useState(habit?.name ?? "");
+  const [name, setName] = useState(habit?.name ?? (trainingDays ? "Workout" : ""));
   const [time, setTime] = useState(rules?.time ?? "");
-  const [weekdays, setWeekdays] = useState(rules?.weekdays ?? EVERY_DAY);
+  const [weekdays, setWeekdays] = useState(rules?.weekdays ?? trainingDays ?? EVERY_DAY);
+  const [follows, setFollows] = useState(habit ? habit.follows : trainingDays && ("workouts" as const));
   const [reminders, setReminders] = useState(habit?.reminders ?? DEFAULT_REMINDERS);
   const [nameError, setNameError] = useState<string | null>(null);
   const [daysError, setDaysError] = useState<string | null>(null);
@@ -56,7 +60,7 @@ export function HabitForm({ habit, onDeleted }: Props) {
     setSaving(true);
     setFailed(false);
     const schedule = changeSchedule(habit?.schedule ?? [], localDay(), { time: time || null, weekdays });
-    const input = { name: trimmed, schedule, reminders };
+    const input = { name: trimmed, schedule, reminders, ...(follows && { follows }) };
     try {
       if (habit) {
         await updateHabit(habit.id, input);
@@ -71,11 +75,9 @@ export function HabitForm({ habit, onDeleted }: Props) {
     }
   }
 
-  const toggleDay = (weekday: number) => {
+  const changeDays = (next: number[]) => {
     setDaysError(null);
-    setWeekdays((current) =>
-      current.includes(weekday) ? current.filter((item) => item !== weekday) : [...current, weekday].sort((a, b) => a - b),
-    );
+    setWeekdays(next);
   };
 
   return (
@@ -95,7 +97,7 @@ export function HabitForm({ habit, onDeleted }: Props) {
             <>
               <Field
                 label="Name"
-                autoFocus={!habit}
+                autoFocus={!habit && !trainingDays}
                 autoCapitalize="sentences"
                 maxLength={MAX_NAME_LENGTH}
                 value={name}
@@ -113,26 +115,20 @@ export function HabitForm({ habit, onDeleted }: Props) {
             </>
           ) : (
             <>
-              <fieldset aria-describedby={daysError ? "days-error" : undefined}>
-                <legend>Days</legend>
-                <div className="weekdays">
-                  {EVERY_DAY.map((weekday) => (
-                    <button
-                      key={weekday}
-                      type="button"
-                      aria-pressed={weekdays.includes(weekday)}
-                      onClick={() => toggleDay(weekday)}
-                    >
-                      {dayName(weekday)}
-                    </button>
-                  ))}
-                </div>
-                {daysError && (
-                  <p id="days-error" className="error" role="alert">
-                    {daysError}
+              {follows ? (
+                <fieldset>
+                  <legend>Days</legend>
+                  <p className="muted">
+                    Your training days: {describeDays(weekdays)}. They change with your workout plan, and finishing the workouts
+                    of a day checks it off.
                   </p>
-                )}
-              </fieldset>
+                  <button type="button" className="secondary" onClick={() => setFollows(undefined)}>
+                    Choose other days
+                  </button>
+                </fieldset>
+              ) : (
+                <WeekdayPicker label="Days" weekdays={weekdays} error={daysError} onChange={changeDays} />
+              )}
               <fieldset>
                 <legend>Reminders</legend>
                 {time ? (

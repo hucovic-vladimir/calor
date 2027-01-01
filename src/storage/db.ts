@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table } from "dexie";
-import type { GoalPlan, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "../types.ts";
+import type { GoalPlan, Habit, HabitCheck, LogEntry, Place, UserFood, WeighIn, Workout } from "../types.ts";
 
 type Setting = { key: string; value: unknown };
 
@@ -17,6 +17,8 @@ class CalorDb extends Dexie {
   weights!: EntityTable<WeighIn, "date">;
   habits!: EntityTable<Habit, "id">;
   habitChecks!: Table<HabitCheck, [habitId: string, date: string]>;
+  places!: EntityTable<Place, "id">;
+  workouts!: EntityTable<Workout, "id">;
 
   constructor() {
     super("calor");
@@ -36,6 +38,7 @@ class CalorDb extends Dexie {
         await transaction.table<WeighIn>("weights").put(weighIn);
       });
     this.version(3).stores({ habits: "id", habitChecks: "[habitId+date]" });
+    this.version(4).stores({ places: "id", workouts: "id, date" });
   }
 }
 

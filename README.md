@@ -1,6 +1,6 @@
 # Calor
 
-A personal tracker for calories and macros, with foods sold in Czechia, and for daily habits. It is a web app that runs on the phone and works offline. Only habit reminders need a server.
+A personal tracker for calories and macros, with foods sold in Czechia, for daily habits, and for workouts. It is a web app that runs on the phone and works offline. Only habit reminders need a server.
 
 ## Commands
 
@@ -31,6 +31,7 @@ The data scripts need DuckDB and Poppler (`brew install duckdb poppler`) and run
 - `src/foods/`: the shipped food lists, search, suggestions, and the online barcode lookup (`lookup.ts`).
 - `src/goals/`: the goal calculator. `energy.ts` has the published formulas, `plan.ts` the rules and limits, each with its source.
 - `src/habits/`: habits and their reminders. `habits.ts` has the rules (which days, and what counts as done, late or missed), `reminders.ts` the times and texts, and `push.ts` is the only code that talks to the reminder server.
+- `src/workouts/`: workout plans and logging. `equipment.ts` and `exercises/` have the lists, `plan.ts` makes a plan, `progress.ts` suggests the next weight, `week.ts` says what is done or missed, and `log.ts` has the changes to a workout that is going on.
 - `server/`: the reminder server, with its own dependencies.
 - `src/scanner/`: the camera and the barcode reader. The reader and its WASM file load when the scanner opens, and are part of the offline copy.
 - `src/nutrition.ts`, `src/history.ts`, `src/numbers.ts`, `src/dates.ts`: calculations, averages, number input and output, and calendar days.
@@ -38,7 +39,7 @@ The data scripts need DuckDB and Poppler (`brew install duckdb poppler`) and run
 - `src/offline.ts`: the service worker, the offline copy, and updates. It is not active in `npm run dev`; use `npm run build` and `npm run preview`.
 - `src/backup.ts`: the export format and the checks on imported files.
 
-A new version never takes over by itself. The app offers an update on the Food, Habits, History and Settings screens, and a window with an open form reloads only after the form is closed.
+A new version never takes over by itself. The app offers an update on the Food, Habits, Workouts, History and Settings screens, and a window with an open form reloads only after the form is closed.
 
 ## Deployment
 
@@ -128,6 +129,21 @@ An iPhone web app can't schedule its own notifications, so the Azure function ap
 The signing key is the setting `PUSH_PRIVATE_KEY` in Azure and nowhere else. Its public half is `SERVER_KEY` in `src/habits/push.ts`. If the key is ever replaced, change both, and phones subscribe again by themselves the next time the app is open.
 
 A push to `main` that changes `server/` runs its tests and deploys it. The app can't be tested against the real server from `localhost`, because the server only accepts requests from the live site.
+
+## Workouts
+
+`planWorkouts` in `src/workouts/plan.ts` turns the answers into a plan with fixed rules, so the same answers always give the same plan:
+
+1. The number of days decides the split: full body, upper and lower body, or push, pull and legs.
+2. Each day has a ranked list of movements. Each movement gets the best exercise for the equipment at that place, the user's experience, and what they want to go easy on.
+3. The next set goes to the muscle furthest from its weekly target, until the targets or the minutes are reached.
+
+The findings behind it, such as 10 weekly sets per muscle and half a set for muscles that only help, come from the studies named next to each number. The app lists them under "How this plan is made". No study gives an exact plan for one person, so the targets per goal, the ranking of exercises and the time estimates are our own choice, and the code says so.
+
+- **Checks:** `plan.test.ts` tries a sample of all combinations of answers. `PLAN_TEST_STEP=1 npx vitest run src/workouts/plan.test.ts` tries all 43,200, which takes about 3 minutes.
+- **Exercises:** the steps are written for this app. Never change or reuse an exercise id, because plans and past workouts refer to it.
+- **Past workouts** keep their own copy of names, sets and weights, so a new plan or exercise list never changes them.
+- **Nothing leaves the phone.** The video link is a plain link to a YouTube search, which sees the name of the exercise only when it's tapped.
 
 ## Data licences
 

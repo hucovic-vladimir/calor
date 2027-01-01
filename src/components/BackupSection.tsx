@@ -4,6 +4,7 @@ import { formatFullDate, localDay } from "../dates.ts";
 import { describePlan } from "../goals/plan.ts";
 import { formatGrams, formatKcal } from "../numbers.ts";
 import { MACRO_LABELS, MACROS } from "../nutrition.ts";
+import { GOAL_LABELS } from "../workouts/plan.ts";
 import { importData, saveLastExport, useBackupData, useLastExport } from "../storage/index.ts";
 
 const REMINDER_DAYS = 30;
@@ -99,7 +100,8 @@ export function BackupSection({ onImported }: Props) {
           <p className="muted">
             Deletes what's on this device first: {count(data.entries.length, "entry", "entries")},{" "}
             {count(data.userFoods.length, "added food", "added foods")}, {count(data.weights.length, "weigh-in", "weigh-ins")},{" "}
-            {count(data.habits.length, "habit", "habits")} with their history, and your goals.
+            {count(data.habits.length, "habit", "habits")} with their history,{" "}
+            {count(data.workouts.length, "workout", "workouts")}, your workout plan and places, and your goals.
           </p>
           <button type="button" className="secondary" disabled={busy} onClick={() => setChosen(null)}>
             Cancel
@@ -122,7 +124,7 @@ function LastExport({ date }: { date: Date | null }) {
 }
 
 function Contents({ backup }: { backup: Backup }) {
-  const { entries, userFoods, goals, goalPlan, weights, habits, habitChecks } = backup;
+  const { entries, userFoods, goals, goalPlan, weights, habits, habitChecks, workoutPlan, workouts } = backup;
   const days = entries.map((entry) => entry.date).sort();
   const [first, last] = [days[0], days.at(-1)];
   const goalTexts = [
@@ -146,6 +148,8 @@ function Contents({ backup }: { backup: Backup }) {
             {count(habits.length, "habit", "habits")}, done {count(habitChecks.length, "time", "times")}
           </li>
         )}
+        {workouts.length > 0 && <li>{count(workouts.length, "workout", "workouts")}</li>}
+        {workoutPlan && <li>Workout plan: {GOAL_LABELS[workoutPlan.answers.goal].toLowerCase()}</li>}
         <li>{goalTexts.length > 0 ? `Goals: ${goalTexts.join(", ")}` : "No goals"}</li>
         {goalPlan && <li>{describePlan(goalPlan)}</li>}
       </ul>

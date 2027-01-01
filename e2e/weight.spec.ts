@@ -35,7 +35,7 @@ function weeksOfData(days: number, change: Partial<GoalPlan> = {}): BackupData {
     index % 4 === 0 ? [{ date: addDays(START, index), weightKg: Math.round(kg * 10) / 10, updatedAt: `${START}T12:00:00.000Z` }] : [],
   );
   const goals = { kcal: 2400, protein: 170, carbs: 250, fat: 80 };
-  return { entries, userFoods: [], goals, goalPlan: { ...plan, ...change }, weights, habits: [], habitChecks: [] };
+  return { entries, userFoods: [], goals, goalPlan: { ...plan, ...change }, weights, habits: [], habitChecks: [], places: [], workoutPlan: null, workouts: [] };
 }
 
 /** Opens the app on that day with the data in it. */

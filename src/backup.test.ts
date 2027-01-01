@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BackupError, mergeBackup, parseBackup, serializeBackup, type BackupData } from "./backup.ts";
 import { DEFAULT_REMINDERS } from "./habits/habits.ts";
-import type { GoalPlan, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "./types.ts";
+import type { GoalPlan, Habit, HabitCheck, LogEntry, Place, UserFood, WeighIn, Workout, WorkoutPlan } from "./types.ts";
 
 const per100 = { kcal: 250, protein: 9, carbs: null, fat: 0 };
 const entry = (id: string, updatedAt = "2026-12-24T10:00:00.000Z", amount = 40): LogEntry => ({
@@ -32,6 +32,76 @@ const data: BackupData = {
   weights: [],
   habits: [],
   habitChecks: [],
+  places: [],
+  workoutPlan: null,
+  workouts: [],
+};
+const place: Place = {
+  id: "p1",
+  name: "Doma",
+  equipment: ["dumbbells", "barbell", "plates"],
+  dumbbells: [2, 4.5],
+  dumbbellPairs: true,
+  kettlebells: [],
+  kettlebellPairs: false,
+  bars: { barbell: 20 },
+  plates: [{ kg: 1.25, count: 4 }],
+  createdAt: "2026-12-24T10:00:00Z",
+  updatedAt: "2026-12-24T10:00:00Z",
+};
+const workoutPlan: WorkoutPlan = {
+  answers: {
+    goal: "gain",
+    experience: "some",
+    days: [{ weekday: 1, placeId: "p1" }],
+    minutes: 45,
+    focus: ["arms"],
+    easyOn: ["knees"],
+    pairs: true,
+    cardio: [
+      { activity: "running", zone: 2, minutes: 30, intervals: null, weekdays: [2, 6] },
+      { activity: "running", zone: 4, minutes: 38, intervals: { count: 4, workMinutes: 4, restMinutes: 3 }, weekdays: [4] },
+    ],
+  },
+  workouts: [
+    {
+      weekday: 1,
+      placeId: "p1",
+      name: "Full body",
+      exercises: [
+        { exerciseId: "bench-press", sets: 3, range: [6, 12], restSeconds: 60, paired: true },
+        { exerciseId: "barbell-row", sets: 2, range: [6, 12], restSeconds: 60 },
+      ],
+    },
+  ],
+  hidden: ["deadlift"],
+  startDay: "2026-12-28",
+  daysFrom: "2026-12-29",
+  updatedAt: "2026-12-28T10:00:00Z",
+};
+const workout: Workout = {
+  id: "w1",
+  date: "2026-12-28",
+  name: "Full body",
+  plannedFor: 1,
+  placeId: "p1",
+  startedAt: "2026-12-28T10:00:00Z",
+  finishedAt: null,
+  exercises: [
+    {
+      exerciseId: "bench-press",
+      name: "Barbell bench press",
+      range: [6, 12],
+      restSeconds: 120,
+      sets: [
+        { kg: 62.5, count: 8, done: true },
+        { kg: null, count: null, done: false },
+      ],
+    },
+  ],
+  cardio: null,
+  restUntil: "2026-12-28T10:07:00Z",
+  updatedAt: "2026-12-28T10:05:00Z",
 };
 const habit = (id: string, name: string, updatedAt = "2026-12-24T10:00:00Z"): Habit => ({
   id,
@@ -146,6 +216,45 @@ describe("export and import", () => {
     for (const [file, where] of cases) expect(() => parseBackup(file), where).toThrow(`(${where})`);
   });
 
+  it("keeps workouts, and reads files from before they existed", () => {
+    const run: Workout = {
+      ...workout,
+      id: "w2",
+      plannedFor: null,
+      placeId: null,
+      finishedAt: "2026-12-28T11:00:00Z",
+      exercises: [],
+      cardio: { activity: "running", zone: 2, minutes: 30, intervals: null },
+    };
+    const habits: Habit[] = [{ ...habit("h1", "Workout"), follows: "workouts" }];
+    const content = { ...data, habits, places: [place], workoutPlan, workouts: [workout, run] };
+    const text = serializeBackup(content, new Date("2026-12-28T12:00:00Z"));
+    expect(parseBackup(text)).toEqual({ ...content, exportedAt: "2026-12-28T12:00:00.000Z" });
+    const { places: _, workoutPlan: __, workouts: ___, ...old } = exported();
+    expect(parseBackup(JSON.stringify(old))).toMatchObject({ places: [], workoutPlan: null, workouts: [] });
+
+    const damage: [string, (file: any) => void][] = [
+      ["place 1, dumbbells", (file) => (file.places[0].dumbbells = [2, -1])],
+      ["place 1, bar", (file) => (file.places[0].bars.barbell = "20")],
+      ["place 1, plate 1, count", (file) => (file.places[0].plates[0].count = 1000)],
+      ["place 2 is repeated", (file) => file.places.push(file.places[0])],
+      ["workout plan, goal", (file) => (file.workoutPlan.answers.goal = "bulk")],
+      ["workout plan, day 2 is repeated", (file) => file.workoutPlan.answers.days.push(file.workoutPlan.answers.days[0])],
+      ["workout plan, cardio 1, zone", (file) => (file.workoutPlan.answers.cardio[0].zone = 6)],
+      ["workout plan, cardio 2, intervals", (file) => (file.workoutPlan.answers.cardio[1].intervals.count = 0)],
+      ["planned workout 1, exercise 2, repetitions", (file) => (file.workoutPlan.workouts[0].exercises[1].range = [12, 6])],
+      ["workout 1, exercise 1, set 2, done", (file) => delete file.workouts[0].exercises[0].sets[1].done],
+      ["workout 1, planned day", (file) => (file.workouts[0].plannedFor = 0)],
+      ["workout 1, end", (file) => delete file.workouts[0].finishedAt],
+      ["habit 1, plan", (file) => (file.habits[0].follows = "food")],
+    ];
+    for (const [where, change] of damage) {
+      const file = JSON.parse(text);
+      change(file);
+      expect(() => parseBackup(JSON.stringify(file)), where).toThrow(`(${where})`);
+    }
+  });
+
   it("refuses files that aren't exports", () => {
     for (const text of ["", "hello", "[]", "null", "{}", '{"app":"other","formatVersion":1}']) {
       expect(() => parseBackup(text), text).toThrow("isn't a Calor export");
@@ -229,6 +338,20 @@ describe("mergeBackup", () => {
       ["a", "2026-12-25", "07:00"],
       ["b", "2026-12-24", null],
     ]);
+  });
+
+  it("keeps the newer workout plan, and the newer copy of each place and workout", () => {
+    const newer = { ...workoutPlan, startDay: "2027-01-04", updatedAt: "2027-01-04T10:00:00Z" };
+    expect(mergeBackup(data, { ...data, workoutPlan }).workoutPlan).toEqual(workoutPlan);
+    expect(mergeBackup({ ...data, workoutPlan }, data).workoutPlan).toEqual(workoutPlan);
+    expect(mergeBackup({ ...data, workoutPlan }, { ...data, workoutPlan: newer }).workoutPlan).toEqual(newer);
+    expect(mergeBackup({ ...data, workoutPlan: newer }, { ...data, workoutPlan }).workoutPlan).toEqual(newer);
+    const merged = mergeBackup(
+      { ...data, places: [place], workouts: [workout] },
+      { ...data, places: [{ ...place, name: "Garáž", updatedAt: "2026-12-29T10:00:00Z" }], workouts: [{ ...workout, name: "Old", updatedAt: "2026-12-28T10:01:00Z" }, { ...workout, id: "w2" }] },
+    );
+    expect(merged.places.map(({ name }) => name)).toEqual(["Garáž"]);
+    expect(merged.workouts.map(({ name }) => name)).toEqual(["Full body", "Full body"]);
   });
 
   it("only takes over a goal plan together with its goals", () => {

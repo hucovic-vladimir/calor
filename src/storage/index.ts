@@ -8,7 +8,22 @@ import { addDays, localDay, localTime } from "../dates.ts";
 import type { FoodTable } from "../foods/nutridatabaze.ts";
 import { summarizeUsage, type UsageMap } from "../foods/usage.ts";
 import { firstNeededDay } from "../goals/measure.ts";
-import type { Food, GoalPlan, Goals, Habit, HabitCheck, LogEntry, UserFood, WeighIn } from "../types.ts";
+import { changeSchedule, currentSchedule } from "../habits/habits.ts";
+import type {
+  Food,
+  GoalPlan,
+  Goals,
+  Habit,
+  HabitCheck,
+  LogEntry,
+  Place,
+  UserFood,
+  WeighIn,
+  Workout,
+  WorkoutPlan,
+} from "../types.ts";
+import { finished } from "../workouts/log.ts";
+import { isDayComplete, plannedDay, trainingDays } from "../workouts/week.ts";
 import { db } from "./db.ts";
 
 /** `day` is null for "today", decided at the moment of saving. */
@@ -122,10 +137,23 @@ async function readGoalPlan(): Promise<GoalPlan | null> {
   return ((await db.settings.get("goalPlan"))?.value as GoalPlan | null | undefined) ?? null;
 }
 
-const BACKUP_TABLES = [db.entries, db.userFoods, db.settings, db.weights, db.habits, db.habitChecks];
+async function readWorkoutPlan(): Promise<WorkoutPlan | null> {
+  return ((await db.settings.get("workoutPlan"))?.value as WorkoutPlan | null | undefined) ?? null;
+}
+
+const BACKUP_TABLES = [
+  db.entries,
+  db.userFoods,
+  db.settings,
+  db.weights,
+  db.habits,
+  db.habitChecks,
+  db.places,
+  db.workouts,
+];
 
 async function readBackupData(): Promise<BackupData> {
-  const [entries, userFoods, goals, goalPlan, weights, habits, habitChecks] = await Promise.all([
+  const [entries, userFoods, goals, goalPlan, weights, habits, habitChecks, places, workoutPlan, workouts] = await Promise.all([
     db.entries.toArray(),
     db.userFoods.toArray(),
     readGoals(),
@@ -133,8 +161,11 @@ async function readBackupData(): Promise<BackupData> {
     db.weights.toArray(),
     db.habits.toArray(),
     db.habitChecks.toArray(),
+    db.places.toArray(),
+    readWorkoutPlan(),
+    db.workouts.toArray(),
   ]);
-  return { entries, userFoods, goals, goalPlan, weights, habits, habitChecks };
+  return { entries, userFoods, goals, goalPlan, weights, habits, habitChecks, places, workoutPlan, workouts };
 }
 
 /** Everything an export contains. `undefined` while loading. */
@@ -152,14 +183,19 @@ export async function importData(incoming: BackupData, mode: ImportMode): Promis
       await db.weights.clear();
       await db.habits.clear();
       await db.habitChecks.clear();
+      await db.places.clear();
+      await db.workouts.clear();
     }
     await db.entries.bulkPut(next.entries);
     await db.userFoods.bulkPut(next.userFoods);
     await db.weights.bulkPut(next.weights);
     await db.habits.bulkPut(next.habits);
     await db.habitChecks.bulkPut(next.habitChecks);
+    await db.places.bulkPut(next.places);
+    await db.workouts.bulkPut(next.workouts);
     await db.settings.put({ key: "goals", value: next.goals });
     await db.settings.put({ key: "goalPlan", value: next.goalPlan });
+    await db.settings.put({ key: "workoutPlan", value: next.workoutPlan });
   });
   requestPersistence();
 }
@@ -276,7 +312,7 @@ export function useHabitRecords(): HabitRecords | undefined {
   );
 }
 
-export type HabitInput = Pick<Habit, "name" | "schedule" | "reminders">;
+export type HabitInput = Pick<Habit, "name" | "schedule" | "reminders" | "follows">;
 
 export async function addHabit(input: HabitInput): Promise<void> {
   const now = new Date().toISOString();
@@ -285,7 +321,8 @@ export async function addHabit(input: HabitInput): Promise<void> {
 }
 
 export async function updateHabit(id: string, input: HabitInput): Promise<void> {
-  await db.habits.update(id, { ...input, updatedAt: new Date().toISOString() });
+  // `undefined` takes the link to the workout plan away.
+  await db.habits.update(id, { ...input, follows: input.follows, updatedAt: new Date().toISOString() });
 }
 
 /** Deletes its history too, and returns that for undoing it. */
@@ -340,4 +377,140 @@ export async function dismissReminderCard(): Promise<void> {
 /** `undefined` while loading. */
 export function useReminderCardDismissed(): boolean | undefined {
   return useLiveQuery(async () => (await db.settings.get("reminderCardDismissed"))?.value === true);
+}
+
+export type WorkoutRecords = {
+  /** Oldest first. */
+  places: Place[];
+  /** `null` if there is none yet. */
+  plan: WorkoutPlan | null;
+  /** Newest first. */
+  workouts: Workout[];
+};
+
+/** Read together, so that they always belong to each other. `undefined` while loading. */
+export function useWorkoutRecords(): WorkoutRecords | undefined {
+  return useLiveQuery(() =>
+    db.transaction("r", db.settings, db.places, db.workouts, async () => {
+      const [places, plan, workouts] = await Promise.all([db.places.toArray(), readWorkoutPlan(), db.workouts.toArray()]);
+      places.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+      workouts.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+      return { places, plan, workouts };
+    }),
+  );
+}
+
+/** Habits that follow the plan get its days from today on. Without a plan, they become normal habits. */
+export async function saveWorkoutPlan(plan: WorkoutPlan | null): Promise<void> {
+  const now = new Date();
+  await db.transaction("rw", db.settings, db.habits, async () => {
+    await db.settings.put({ key: "workoutPlan", value: plan && { ...plan, updatedAt: now.toISOString() } });
+    await db.habits
+      .filter(({ follows }) => follows === "workouts")
+      .modify((habit) => {
+        if (plan) {
+          const rules = { time: currentSchedule(habit).time, weekdays: trainingDays(plan) };
+          const schedule = changeSchedule(habit.schedule, localDay(now), rules);
+          if (JSON.stringify(schedule) === JSON.stringify(habit.schedule)) return;
+          habit.schedule = schedule;
+        } else {
+          delete habit.follows;
+        }
+        habit.updatedAt = now.toISOString();
+      });
+  });
+  requestPersistence();
+}
+
+export async function savePlace(place: Place): Promise<void> {
+  await db.places.put({ ...place, updatedAt: new Date().toISOString() });
+}
+
+export async function deletePlace(id: string): Promise<void> {
+  await db.places.delete(id);
+}
+
+export async function addWorkout(workout: Workout): Promise<void> {
+  await db.workouts.add(workout);
+}
+
+/** Changes what is saved, not what is on screen, so that two quick taps don't undo each other. */
+export async function changeWorkout(id: string, change: (workout: Workout) => Workout): Promise<void> {
+  await db.transaction("rw", db.workouts, async () => {
+    const workout = await db.workouts.get(id);
+    if (workout) await db.workouts.put({ ...change(workout), updatedAt: new Date().toISOString() });
+  });
+}
+
+/** Habits that were checked off or unchecked because of a workout. */
+export type HabitChanges = { added: HabitCheck[]; removed: HabitCheck[] };
+const NO_CHANGES: HabitChanges = { added: [], removed: [] };
+
+const WORKOUT_TABLES = [db.settings, db.workouts, db.habits, db.habitChecks];
+
+/** Also checks off the habit that follows the plan, once everything for that day is done. */
+export async function finishWorkout(id: string): Promise<HabitChanges> {
+  const now = new Date();
+  return db.transaction("rw", WORKOUT_TABLES, async () => {
+    const workout = await db.workouts.get(id);
+    if (!workout) return NO_CHANGES;
+    await db.workouts.put({ ...finished(workout, now), updatedAt: now.toISOString() });
+    return updateFollowers(workout);
+  });
+}
+
+/** For a workout that is over already, such as cardio. */
+export async function saveFinishedWorkout(workout: Workout): Promise<HabitChanges> {
+  return db.transaction("rw", WORKOUT_TABLES, async () => {
+    await db.workouts.put(workout);
+    return updateFollowers(workout);
+  });
+}
+
+/** Deletes a workout, and unchecks its day if it isn't complete any more. */
+export async function deleteWorkout(workout: Workout): Promise<HabitChanges> {
+  return db.transaction("rw", WORKOUT_TABLES, async () => {
+    await db.workouts.delete(workout.id);
+    return updateFollowers(workout);
+  });
+}
+
+/** Undoes finishing or deleting a workout, with what that changed. */
+export async function restoreWorkout(workout: Workout, { added, removed }: HabitChanges): Promise<void> {
+  await db.transaction("rw", WORKOUT_TABLES, async () => {
+    await db.workouts.put(workout);
+    await db.habitChecks.bulkPut(removed);
+    for (const check of added) await uncheckHabit(check);
+  });
+}
+
+/** Keeps the habits that follow the plan in step with the day this workout was planned for. */
+async function updateFollowers(workout: Workout): Promise<HabitChanges> {
+  const plan = await readWorkoutPlan();
+  const day = plannedDay(workout);
+  if (!plan || day === null) return NO_CHANGES;
+  const isComplete = isDayComplete(plan, await db.workouts.toArray(), day);
+  const changes: HabitChanges = { added: [], removed: [] };
+  for (const { id } of await db.habits.filter(({ follows }) => follows === "workouts").toArray()) {
+    const check = await db.habitChecks.get([id, day]);
+    if (isComplete && !check) {
+      await checkHabit(id, day);
+      changes.added.push((await db.habitChecks.get([id, day]))!);
+    }
+    if (!isComplete && check && workout.finishedAt !== null) {
+      await uncheckHabit(check);
+      changes.removed.push(check);
+    }
+  }
+  return changes;
+}
+
+/** "Not now" for recalculating the food goals with strength training. */
+export async function dismissTrainingNote(): Promise<void> {
+  await db.settings.put({ key: "trainingNoteDismissed", value: true });
+}
+
+/** `undefined` while loading. */
+export function useTrainingNoteDismissed(): boolean | undefined {
+  return useLiveQuery(async () => (await db.settings.get("trainingNoteDismissed"))?.value === true);
 }

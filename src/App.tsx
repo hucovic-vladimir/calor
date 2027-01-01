@@ -10,7 +10,10 @@ import { sumKcalByDay } from "./history.ts";
 import { dismissReady, dismissUpdate, installUpdate, useOffline } from "./offline.ts";
 import { openTab, useLocation } from "./router.ts";
 import { AddFood } from "./screens/AddFood.tsx";
+import { AddWorkout } from "./screens/AddWorkout.tsx";
 import { EditEntry } from "./screens/EditEntry.tsx";
+import { Exercise } from "./screens/Exercise.tsx";
+import { AllExercises, findSwap, SwapExercise } from "./screens/Exercises.tsx";
 import { EditFood, NewFood } from "./screens/FoodForm.tsx";
 import { GoalPlan } from "./screens/GoalPlan.tsx";
 import { Habit } from "./screens/Habit.tsx";
@@ -19,10 +22,14 @@ import { Habits } from "./screens/Habits.tsx";
 import { History } from "./screens/History.tsx";
 import { LogFood } from "./screens/LogFood.tsx";
 import { MyFoods } from "./screens/MyFoods.tsx";
+import { PlannedWorkout } from "./screens/PlannedWorkout.tsx";
 import { Scan, type ScannedProduct } from "./screens/Scan.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Today } from "./screens/Today.tsx";
 import { Weight } from "./screens/Weight.tsx";
+import { WorkoutLog } from "./screens/WorkoutLog.tsx";
+import { WorkoutPlan } from "./screens/WorkoutPlan.tsx";
+import { Workouts } from "./screens/Workouts.tsx";
 import {
   importData,
   restoreEntry,
@@ -39,10 +46,12 @@ import {
   useHabitRecords,
   useReminderDevice,
   useUserFoods,
+  useWorkoutRecords,
 } from "./storage/index.ts";
+import { trainingDays } from "./workouts/week.ts";
 
 const UNDO_SECONDS = 10;
-const TABS = ["/", "/habits", "/history", "/settings"];
+const TABS = ["/", "/habits", "/workouts", "/history", "/settings"];
 
 type Undoable = { id: number; message: ReactNode; undo: () => Promise<void> };
 
@@ -60,6 +69,7 @@ export function App() {
   }, [goalRecords, today]);
   const habitRecords = useHabitRecords();
   useKeepRemindersCurrent(useReminderDevice(), habitRecords);
+  const workoutRecords = useWorkoutRecords();
   const userFoods = useUserFoods();
   const foodTable = useFoodTable();
   const catalog = useCatalog(userFoods, foodTable);
@@ -100,6 +110,7 @@ export function App() {
   );
 
   const param = (name: string) => url.searchParams.get(name);
+  const numberParam = (name: string) => (param(name) === null ? null : Number(param(name)));
   const dayParam = param("day");
   // null means "today", so an entry saved after midnight lands on the new day.
   const day = isDay(dayParam) && dayParam !== today ? dayParam : null;
@@ -146,6 +157,7 @@ export function App() {
             {...{ today, goals, weighIns, measured }}
             saved={goalPlan}
             useMeasured={param("use") === "measured"}
+            withTraining={param("training") === "yes"}
             onSaved={offerGoalsUndo}
           />
         );
@@ -174,7 +186,12 @@ export function App() {
         return habitRecords && <Habit id={param("id") ?? ""} {...{ today }} records={habitRecords} />;
       case "/habit-form": {
         const id = param("id");
-        if (id === null) return <HabitForm key="new" habit={undefined} />;
+        if (id === null) {
+          if (param("follows") === null) return <HabitForm key="new" habit={undefined} />;
+          if (!workoutRecords) return null;
+          const { plan } = workoutRecords;
+          return <HabitForm key="new" habit={undefined} trainingDays={plan ? trainingDays(plan) : undefined} />;
+        }
         if (!habitRecords) return null;
         const habit = habitRecords.habits.find((item) => item.id === id);
         if (!habit) return <Habit {...{ id, today }} records={habitRecords} />;
@@ -185,6 +202,57 @@ export function App() {
             onDeleted={(checks) => offerUndo(`Deleted ${habit.name}`, () => restoreHabit(habit, checks))}
           />
         );
+      }
+      case "/workouts":
+        return <Workouts {...{ today, goalPlan }} records={workoutRecords} habits={habitRecords?.habits} />;
+      case "/workout-plan":
+        if (!workoutRecords || goalPlan === undefined) return null;
+        return (
+          <WorkoutPlan
+            {...{ today, goalPlan }}
+            records={workoutRecords}
+            step={param("step")}
+            placeId={param("place")}
+            isEdit={param("edit") !== null}
+            onUndoable={offerUndo}
+          />
+        );
+      case "/planned-workout":
+        return workoutRecords && <PlannedWorkout weekday={Number(param("day"))} {...{ today }} records={workoutRecords} />;
+      case "/add-workout":
+        return workoutRecords && <AddWorkout records={workoutRecords} />;
+      case "/workout": {
+        const id = param("id") ?? "";
+        return workoutRecords && <WorkoutLog key={id} {...{ id, today }} records={workoutRecords} onUndoable={offerUndo} />;
+      }
+      case "/exercise":
+        return (
+          workoutRecords && (
+            <Exercise
+              id={param("id") ?? ""}
+              {...{ today }}
+              records={workoutRecords}
+              weekday={numberParam("day")}
+              workoutId={param("workout")}
+              index={numberParam("index")}
+              onUndoable={offerUndo}
+            />
+          )
+        );
+      case "/exercises": {
+        if (!workoutRecords) return null;
+        const workoutId = param("workout");
+        if (param("index") === null && param("swap") === null) {
+          const workout = workoutRecords.workouts.find(({ id }) => id === workoutId);
+          return <AllExercises records={workoutRecords} workout={workout} />;
+        }
+        const swap = findSwap(workoutRecords, {
+          workoutId,
+          index: numberParam("index") ?? 0,
+          weekday: numberParam("day") ?? 0,
+          exerciseId: param("swap"),
+        });
+        return swap ? <SwapExercise records={workoutRecords} {...swap} /> : <AllExercises records={workoutRecords} workout={undefined} />;
       }
       case "/history":
         return <History today={today} range={param("days")} {...{ goals, weighIns }} />;

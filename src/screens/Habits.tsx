@@ -48,7 +48,7 @@ type ListProps = Pick<Props, "day" | "today" | "onUnchecked"> & { habits: Habit[
 function DayList({ habits, checks, day, today, onUnchecked }: ListProps) {
   const now = useTime();
   const listed = habitsOn(habits, checks, day, today);
-  if (habits.length === 0) return <p className="empty">No habits yet. Tap Add to create your first one.</p>;
+  if (habits.length === 0) return <p className="empty">No habits yet. Tap + to create your first one.</p>;
   if (listed.length === 0) return <p className="empty">No habits on this day.</p>;
   const items = listed.map((habit) => ({ habit, item: habitDay(habit, checks, day, today) }));
   const done = items.filter(({ item }) => item.check).length;

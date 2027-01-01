@@ -153,7 +153,7 @@ test("an export includes habits and when they were done", async ({ page, browser
   await chooseFile(fresh, file.text);
   const panel = fresh.getByRole("group", { name: "Import" });
   await expect(panel).toContainText("1 habit, done 1 time");
-  await expect(panel).toContainText("0 habits with their history, and your goals.");
+  await expect(panel).toContainText("0 habits with their history, 0 workouts, your workout plan and places, and your goals.");
   await panel.getByRole("button", { name: "Replace" }).click();
   await expect(fresh.getByText("Data replaced")).toBeVisible();
   expect(await readDatabase(fresh)).toMatchObject({ habits: before.habits, habitChecks: before.habitChecks });

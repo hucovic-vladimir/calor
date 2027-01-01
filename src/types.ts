@@ -104,6 +104,8 @@ export type HabitReminders = {
 export type Habit = {
   id: string;
   name: string;
+  /** Follows the training days of the workout plan, and is checked off by finishing the workouts of the day. */
+  follows?: "workouts";
   /** Oldest first, and never empty. A change adds an item, so past days keep the rules they had. */
   schedule: HabitSchedule[];
   reminders: HabitReminders;
@@ -140,4 +142,120 @@ export type LogEntry = {
   /** Missing if it wasn't known. Shown as g then. */
   unit?: Unit;
   per100: Nutrients;
+};
+
+/** Where the user trains. Equipment and exercises are ids from `src/workouts/`. */
+export type Place = {
+  id: string;
+  name: string;
+  equipment: string[];
+  /** In kg, sorted. Only used with the equipment of that name. */
+  dumbbells: number[];
+  /** Two of each, for exercises with one in each hand. */
+  dumbbellPairs: boolean;
+  kettlebells: number[];
+  kettlebellPairs: boolean;
+  /** Weight of the empty bar in kg, by equipment id. */
+  bars: Record<string, number>;
+  /** `count` is how many there are in all. */
+  plates: { kg: number; count: number }[];
+  /** ISO timestamp. */
+  createdAt: string;
+  /** ISO timestamp. Lets an import keep the newer copy. */
+  updatedAt: string;
+};
+
+/** How hard cardio is, from very easy to all out. */
+export type Zone = 1 | 2 | 3 | 4 | 5;
+
+/** Hard parts with easy parts in between. */
+export type Intervals = { count: number; workMinutes: number; restMinutes: number };
+
+/** One kind of cardio. */
+export type CardioKind = {
+  /** An id from `src/workouts/cardio.ts`. */
+  activity: string;
+  zone: Zone;
+  /** In all, with the easy parts of intervals. */
+  minutes: number;
+  intervals: Intervals | null;
+  /** 1 is Monday, 7 is Sunday. Sorted, and never empty. No day has two kinds. */
+  weekdays: number[];
+};
+
+/** What the user wants from the workout plan. */
+export type PlanAnswers = {
+  goal: "lose" | "gain" | "recomposition" | "strength" | "fit";
+  experience: "new" | "some" | "long";
+  /** Strength training, sorted by weekday. Can be empty if there is cardio. */
+  days: { weekday: number; placeId: string }[];
+  /** For one workout, without cardio. */
+  minutes: number;
+  /** Areas to train most, from `FOCUS_AREAS`. */
+  focus: string[];
+  /** Joints to go easy on, from `JOINTS`. */
+  easyOn: string[];
+  /** Alternate two exercises to save time. */
+  pairs: boolean;
+  cardio: CardioKind[];
+};
+
+export type PlannedExercise = {
+  exerciseId: string;
+  sets: number;
+  /** Repetitions, or seconds if the exercise is held. For each side if it's done one side at a time. */
+  range: [min: number, max: number];
+  restSeconds: number;
+  /** Alternates with the next exercise in the list. */
+  paired?: boolean;
+};
+
+export type PlannedWorkout = { weekday: number; placeId: string; name: string; exercises: PlannedExercise[] };
+
+export type WorkoutPlan = {
+  answers: PlanAnswers;
+  workouts: PlannedWorkout[];
+  /** Exercises the user never wants to see. */
+  hidden: string[];
+  /** Local calendar day, YYYY-MM-DD. When the first plan was made. Beginners start with fewer sets. */
+  startDay: string;
+  /** Since when the training days are these. Nothing was missed before that. */
+  daysFrom: string;
+  /** ISO timestamp. */
+  updatedAt: string;
+};
+
+export type LoggedSet = {
+  /** In each hand if there are two weights. `null` without a weight, or if it isn't known yet. */
+  kg: number | null;
+  /** Repetitions or seconds, like the range. */
+  count: number | null;
+  done: boolean;
+};
+
+/** Name and target are copied, so a new plan or exercise list never changes past workouts. */
+export type LoggedExercise = Omit<PlannedExercise, "sets"> & { name: string; sets: LoggedSet[] };
+
+export type LoggedCardio = Pick<CardioKind, "activity" | "zone" | "minutes" | "intervals">;
+
+/** A workout that was started, or finished. */
+export type Workout = {
+  id: string;
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  name: string;
+  /** The weekday it was planned for, or `null` if it wasn't in the plan. */
+  plannedFor: number | null;
+  placeId: string | null;
+  /** ISO timestamp. */
+  startedAt: string;
+  /** ISO timestamp. `null` while it's going on. */
+  finishedAt: string | null;
+  exercises: LoggedExercise[];
+  /** Instead of exercises. */
+  cardio: LoggedCardio | null;
+  /** ISO timestamp. When the rest after the last set ends. */
+  restUntil?: string;
+  /** ISO timestamp. Lets an import keep the newer copy. */
+  updatedAt: string;
 };

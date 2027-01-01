@@ -74,12 +74,14 @@ type Props = {
   measured: Measurement | null;
   /** Starts with the measured activity, and shows the result first. */
   useMeasured: boolean;
+  /** Opened because of a workout plan, so strength training is filled in. */
+  withTraining: boolean;
   /** Gets what was set before, for undoing it. */
   onSaved: (previous: PreviousGoals) => void;
 };
 
 /** Works out the daily goals from the user's weight and what they want to reach. */
-export function GoalPlan({ today, saved, goals, weighIns, measured, useMeasured, onSaved }: Props) {
+export function GoalPlan({ today, saved, goals, weighIns, measured, useMeasured, withTraining, onSaved }: Props) {
   const isReady = measured?.status === "ready";
   const measuredActivity = isReady
     ? roundActivity(measured.activity)
@@ -89,7 +91,7 @@ export function GoalPlan({ today, saved, goals, weighIns, measured, useMeasured,
   const measuredKcal = isReady ? measured.uses : saved && restingKcal(saved) * saved.activity;
 
   const [initial] = useState(() => initialFields(saved, weighIns, today, useMeasured && isReady));
-  const [fields, setFields] = useState(initial);
+  const [fields, setFields] = useState(withTraining ? { ...initial, strengthTraining: true } : initial);
   const [errors, setErrors] = useState<PlanErrors>({});
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
